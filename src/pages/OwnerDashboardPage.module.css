@@ -1,0 +1,583 @@
+.topControls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.connBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.36rem 0.72rem;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.connOnline {
+  background-color: var(--accent-dim);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+.connOffline {
+  background-color: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning);
+}
+
+.courtSelect {
+  height: 36px;
+  padding: 0 0.75rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.81rem;
+}
+
+.tabsBar {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.tabBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.tabBtn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.tabBtnActive {
+  background-color: var(--accent-dim);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.alertCount {
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background-color: var(--warning);
+  color: #090a0f;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.sectionStack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.kpiCard {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.kpiTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.kpiId {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.kpiStatus {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 0.14rem 0.42rem;
+  border-radius: 4px;
+}
+
+.kpiMet {
+  background-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.kpiWarn {
+  background-color: var(--warning-bg);
+  color: var(--warning);
+}
+
+.kpiValue {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  color: var(--text-primary);
+  margin-top: 0.15rem;
+}
+
+.kpiName {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kpiMeta {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.panel h3 {
+  margin: 0.2rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+}
+
+.monoTag {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.heatLegend {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+}
+
+.heatSwatchLow,
+.heatSwatchMid,
+.heatSwatchHigh {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.heatSwatchLow {
+  background-color: rgba(148, 163, 184, 0.18);
+}
+
+.heatSwatchMid {
+  background-color: rgba(163, 230, 53, 0.24);
+}
+
+.heatSwatchHigh {
+  background-color: rgba(251, 191, 36, 0.35);
+}
+
+.heatmapWrap {
+  overflow-x: auto;
+}
+
+.heatmapTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.77rem;
+}
+
+.heatmapTable th,
+.heatmapTable td {
+  padding: 0.42rem 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.heatmapTable th:first-child,
+.heatmapTable td:first-child {
+  text-align: left;
+}
+
+.monoCell {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.bandPill {
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 700;
+  padding: 0.12rem 0.38rem;
+  border-radius: 4px;
+}
+
+.bandValle {
+  background-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.bandPico {
+  background-color: var(--warning-bg);
+  color: var(--warning);
+}
+
+.heatCell {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.cellLow {
+  background-color: rgba(148, 163, 184, 0.08);
+  color: var(--text-secondary);
+}
+
+.cellMid {
+  background-color: rgba(163, 230, 53, 0.16);
+  color: var(--accent);
+}
+
+.cellHigh {
+  background-color: rgba(251, 191, 36, 0.22);
+  color: var(--warning);
+}
+
+.pricingForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field label {
+  font-size: 0.79rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.field input,
+.field select {
+  height: 40px;
+  padding: 0 0.75rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface-inset);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.formFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.hintText {
+  margin: 0;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+.primaryBtn {
+  height: 40px;
+  padding: 0 1.15rem;
+  border: none;
+  border-radius: var(--radius-xs);
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.errorBox,
+.successBox {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-xs);
+  margin-bottom: 0.9rem;
+  font-size: 0.82rem;
+}
+
+.errorBox {
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+}
+
+.successBox {
+  background-color: var(--accent-dim);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+.simGrid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 1.1rem;
+}
+
+.simControls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.sliderField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sliderTop {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+}
+
+.sliderTop strong {
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
+.sliderField input[type='range'] {
+  accent-color: var(--accent);
+}
+
+.simResults {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.simMetric,
+.simMetricAccent {
+  padding: 0.95rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-inset);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.simMetricAccent {
+  border-color: var(--accent-border);
+  background-color: var(--accent-dim);
+}
+
+.simMetric span,
+.simMetricAccent span {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.simMetric strong,
+.simMetricAccent strong {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  color: var(--text-primary);
+}
+
+.simMetricAccent strong {
+  color: var(--accent);
+}
+
+.simMetric small,
+.simMetricAccent small {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.warnText {
+  color: var(--warning) !important;
+}
+
+.slaGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.95rem;
+}
+
+.slaDesc {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin: 0.5rem 0 0.85rem;
+}
+
+.slaBadgeOk,
+.slaBadgeWarn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.65rem;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.slaBadgeOk {
+  background-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.slaBadgeWarn {
+  background-color: var(--warning-bg);
+  color: var(--warning);
+}
+
+.incidentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.incidentItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.incidentMain p {
+  margin: 0.35rem 0;
+  font-size: 0.81rem;
+  color: var(--text-secondary);
+}
+
+.incidentTop {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.sevBadge {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 0.14rem 0.45rem;
+  border-radius: 4px;
+  background-color: var(--bg-surface-elevated);
+}
+
+.sev_critica,
+.sev_alta {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+.sev_media {
+  background-color: var(--warning-bg);
+  color: var(--warning);
+}
+
+.sev_baja {
+  background-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.incStatus {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.incMeta {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.resolveBtn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 0.8rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--accent-border);
+  background-color: var(--accent-dim);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .kpiGrid,
+  .simGrid,
+  .slaGrid,
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .simResults {
+    grid-template-columns: 1fr;
+  }
+}
