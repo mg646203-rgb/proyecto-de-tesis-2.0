@@ -213,7 +213,7 @@ export function StaffOperacionPage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
-              <span className={styles.kicker}>UC11 / HU-05 · TABLA 18 (ITIL 4)</span>
+              <span className={styles.kicker}>UC11 / HU-05 · TABLA 6.4 (ITIL 4)</span>
               <h2>Registrar Incidencia en el Predio</h2>
             </div>
           </div>
@@ -233,7 +233,7 @@ export function StaffOperacionPage() {
 
           <form className={styles.incForm} onSubmit={handleSubmitIncident}>
             <div className={styles.field}>
-              <label htmlFor="inc-sev">Severidad (Tabla 18)</label>
+              <label htmlFor="inc-sev">Severidad (Tabla 6.4)</label>
               <select
                 id="inc-sev"
                 value={incForm.severity}

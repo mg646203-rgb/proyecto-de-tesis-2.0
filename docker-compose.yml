@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cancha_smart_postgres
+    environment:
+      POSTGRES_DB: cancha_smart
+      POSTGRES_USER: cancha_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cancha_dev_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: cancha_smart_mosquitto
+    ports:
+      - "1883:1883"
+      - "8883:8883"
+    restart: unless-stopped
+
+  api:
+    image: node:20-alpine
+    container_name: cancha_smart_api
+    working_dir: /app
+    command: node backend/server.js
+    ports:
+      - "4000:4000"
+    volumes:
+      - .:/app
+    depends_on:
+      - postgres
+      - mosquitto
+    restart: unless-stopped
+
+volumes:
+  pg_data:

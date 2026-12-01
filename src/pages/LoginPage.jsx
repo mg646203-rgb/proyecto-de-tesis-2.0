@@ -219,7 +219,7 @@ export function LoginPage() {
         </form>
 
         <div className={styles.demoRolesBox}>
-          <span className={styles.demoRolesTitle}>Accesos de prueba por rol (Tabla 12):</span>
+          <span className={styles.demoRolesTitle}>Accesos de prueba por rol (Fig. 3.4 / Tabla 3.8):</span>
           <div className={styles.demoRolesRow}>
             <button type="button" className={styles.demoBtn} onClick={() => fillDemoAccount('player')}>
               Jugador

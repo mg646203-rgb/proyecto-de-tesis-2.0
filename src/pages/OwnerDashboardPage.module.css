@@ -571,9 +571,113 @@
   .kpiGrid,
   .simGrid,
   .slaGrid,
-  .formGrid {
+  .formGrid,
+  .econCompareGrid,
+  .twoColGrid {
     grid-template-columns: 1fr;
   }
+}
+
+.econCompareGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.twoColGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.dataTableWrap {
+  overflow-x: auto;
+}
+
+.dataTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.79rem;
+}
+
+.dataTable th,
+.dataTable td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.dataTable th {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.numCell {
+  font-family: var(--font-mono);
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.highlightRow {
+  background-color: rgba(163, 230, 53, 0.06);
+}
+
+.totalRow td {
+  font-weight: 700;
+  color: var(--accent);
+  border-top: 1px solid var(--border-strong);
+}
+
+.primaryBtnInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 36px;
+  padding: 0 0.95rem;
+  border: none;
+  border-radius: var(--radius-xs);
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.qaBadgePass {
+  display: inline-block;
+  padding: 0.16rem 0.48rem;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  background-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.qaBadgeWarn {
+  display: inline-block;
+  padding: 0.16rem 0.48rem;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  background-color: var(--warning-bg);
+  color: var(--warning);
+}
+
+.qaBadgeFail {
+  display: inline-block;
+  padding: 0.16rem 0.48rem;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  background-color: var(--danger-bg);
+  color: var(--danger);
 }
 
 @media (max-width: 560px) {

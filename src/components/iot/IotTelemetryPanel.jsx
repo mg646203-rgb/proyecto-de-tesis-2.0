@@ -38,9 +38,9 @@ export function IotTelemetryPanel({
       <div className={styles.consoleHeader}>
         <div>
           <span className={styles.kicker}>
-            ESP32 DEVKIT · MOSQUITTO MQTT 3.1.1 TLS (:8883) · GABINETE IP65
+            ESP32 DEVKIT / ARDUINO · MOSQUITTO MQTT 3.1.1 TLS (:8883) · GABINETE IP65
           </span>
-          <h2>Acceso Cerradura 12V, Contactor LED y Sensores PIR</h2>
+          <h2>Acceso Servomotor / Cerradura 12V, Relé 2ch y Sensores PIR</h2>
         </div>
         <span
           className={`${styles.stateBadge} ${
@@ -61,16 +61,16 @@ export function IotTelemetryPanel({
           disabled={isAccessActive}
         >
           <ScanLine size={16} />
-          <span>Validar QR (Entrada)</span>
+          <span>Validar QR (CP-03 / CP-09)</span>
         </button>
         <button
           type="button"
           className={styles.invalidQrBtn}
           onClick={onSimulateInvalidQr}
-          title="Prueba CP-03: QR vencido o de otro horario"
+          title="Prueba CP-08: QR vencido o de otro horario"
         >
           <ShieldAlert size={15} />
-          <span>Probar QR vencido (CP-03)</span>
+          <span>Probar QR vencido (CP-08)</span>
         </button>
         <button
           type="button"
@@ -169,7 +169,7 @@ export function IotTelemetryPanel({
       <div className={styles.hudGrid}>
         <article className={`${styles.hudCard} ${isAccessActive ? styles.hudCardActive : ''}`}>
           <div className={styles.hudTop}>
-            <span className={styles.hudLabel}>CERRADURA 12V / LECTOR QR SERIAL</span>
+            <span className={styles.hudLabel}>SERVOMOTOR / CERRADURA 12V · QR SERIAL</span>
             <span className={styles.hudIcon}>
               {isAccessActive ? <DoorOpen size={16} /> : <DoorClosed size={16} />}
             </span>
@@ -177,16 +177,18 @@ export function IotTelemetryPanel({
           <strong className={styles.hudValue}>{isAccessActive ? 'Abierta' : 'Bloqueada'}</strong>
           <span className={styles.hudSub}>
             {isAccessActive
-              ? networkMode === 'offline'
-                ? 'Validada con lista local de respaldo ESP32.'
-                : 'Acceso liberado vía MQTT TLS (:8883).'
+              ? `${
+                  networkMode === 'offline'
+                    ? 'Validada con lista local ESP32.'
+                    : 'Acceso liberado vía MQTT TLS (:8883).'
+                }${iotState.lastAccessLatencyMs ? ` · KP-03: ${iotState.lastAccessLatencyMs} ms (< 3s)` : ''}`
               : 'Esperando lectura de pase QR en lector serial.'}
           </span>
         </article>
 
         <article className={`${styles.hudCard} ${lightsOn ? styles.hudCardActive : ''}`}>
           <div className={styles.hudTop}>
-            <span className={styles.hudLabel}>CONTACTOR 25A · TORRES LED (x4)</span>
+            <span className={styles.hudLabel}>RELÉ 2CH / CONTACTOR 25A · LUMINARIAS</span>
             <span className={styles.hudIcon}>
               <Lightbulb size={16} />
             </span>
@@ -205,6 +207,9 @@ export function IotTelemetryPanel({
           <span className={styles.hudSub}>
             Potencia: <strong>{iotState.lighting.powerKw.toFixed(1)} kW</strong> /{' '}
             {iotState.lighting.maxPowerKw.toFixed(1)} kW
+            {lightsOn && iotState.lastLightLatencyMs
+              ? ` · KP-05: ${iotState.lastLightLatencyMs} ms (< 2s)`
+              : ''}
           </span>
         </article>
 

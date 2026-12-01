@@ -5,7 +5,11 @@ import {
   BarChart3,
   Calculator,
   CheckCircle2,
+  ClipboardCheck,
+  DollarSign,
   Flame,
+  Play,
+  PlusCircle,
   ShieldAlert,
   Sliders,
   Wifi,
@@ -13,24 +17,42 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { useReservas } from '../context/ReservasContext';
-import { analyticsApi, formatClp, pricingApi } from '../services/api';
+import {
+  CMDB_ITEMS,
+  CONTINUITY_PROCEDURES,
+  PROTOTYPE_INDICATORS,
+  REPORT_BUDGET_DATA,
+  REPORT_ECONOMICS_DATA,
+  SECURITY_CONTROLS,
+  TEST_CASES_SPEC,
+  analyticsApi,
+  calculateFinancialMetrics,
+  formatClp,
+  pricingApi,
+  runLiveTestSuite,
+} from '../services/api';
 import styles from './OwnerDashboardPage.module.css';
 
 const TABS = [
   { id: 'kpis', label: 'Mapa de Calor y KPIs', icon: BarChart3 },
-  { id: 'pricing', label: 'Reglas de Tarificación', icon: Sliders },
-  { id: 'simulator', label: 'Simulador Valle (Offline)', icon: Calculator },
+  { id: 'pricing', label: 'Tarificación', icon: Sliders },
+  { id: 'simulator', label: 'Simulador Offline', icon: Calculator },
+  { id: 'economics', label: 'Evaluación Económica', icon: DollarSign },
+  { id: 'courts', label: 'Alta de Cancha (HU-11)', icon: PlusCircle },
+  { id: 'qa', label: 'Pruebas y Calidad', icon: ClipboardCheck },
   { id: 'alerts', label: 'Alertas IoT y SLA', icon: ShieldAlert },
 ];
 
 export function OwnerDashboardPage() {
   const {
+    venues,
     courts,
     allBookings,
     priceRulesMap,
     hardwareSnapshot,
     incidents,
     savePriceRule,
+    addCustomCourt,
     resolveIncident,
   } = useReservas();
 
@@ -131,7 +153,8 @@ export function OwnerDashboardPage() {
         : 1428000 + totalResYear * 300;
 
     const annualNetFlow = annualGross - baseCosts - platformFee;
-    const paybackYears = annualNetFlow > 0 ? (60000000 / annualNetFlow).toFixed(1) : '∞';
+    const fin = calculateFinancialMetrics(annualNetFlow);
+    const paybackYears = fin.paybackYears !== null ? String(fin.paybackYears) : '∞';
     const predError = Number((Math.abs(newValleyOcc - 0.4) * 22).toFixed(1));
 
     return {
@@ -142,11 +165,52 @@ export function OwnerDashboardPage() {
       platformFee,
       annualNetFlow,
       paybackYears,
+      van: fin.van,
+      roi5YearsPct: fin.roi5YearsPct,
       predError,
       exceedsMinLimit:
         Math.round(valleyBasePrice * (1 - simDiscountPct / 100)) < currentRule.precioMin,
     };
   }, [currentRule, simDiscountPct, simElasticity, simStaffSaved, simPlan]);
+
+  // Estado HU-11: Alta y configuración inicial de cancha
+  const [newCourtForm, setNewCourtForm] = useState({
+    venueId: venues[0]?.id || 'ven_piloto_chillan',
+    name: '',
+    roofType: 'Descubierta',
+    surface: 'Pasto sintético',
+    dimensions: '30m x 45m · Futbolito / Baby Fútbol',
+    lightingPowerKw: '0.5',
+    valleyPriceClp: '22000',
+    peakPriceClp: '28000',
+    deviceId: 'ESP32-PILOTO-02',
+  });
+  const [courtErr, setCourtErr] = useState('');
+  const [courtOk, setCourtOk] = useState('');
+
+  // Estado suite de pruebas Cap. 5
+  const [testResults, setTestResults] = useState(null);
+  const [lastTestRunAt, setLastTestRunAt] = useState('');
+
+  const handleCreateCourt = (e) => {
+    e.preventDefault();
+    setCourtErr('');
+    setCourtOk('');
+    try {
+      const created = addCustomCourt(newCourtForm);
+      setSelectedCourtId(created.id);
+      setNewCourtForm((prev) => ({ ...prev, name: '' }));
+      setCourtOk(`Cancha "${created.name}" creada con dispositivo ${created.deviceId}. Ya aparece en Recintos y Reservar.`);
+    } catch (err) {
+      setCourtErr(err.message || 'No se pudo dar de alta la cancha.');
+    }
+  };
+
+  const handleRunTestSuite = () => {
+    const res = runLiveTestSuite();
+    setTestResults(res);
+    setLastTestRunAt(new Date().toLocaleTimeString('es-CL', { hour12: false }));
+  };
 
   const handleSaveRule = (e) => {
     e.preventDefault();
@@ -525,15 +589,504 @@ export function OwnerDashboardPage() {
                 <small>Comisión SaaS: {formatClp(simResult.platformFee)}/año</small>
               </div>
               <div className={styles.simMetricAccent}>
-                <span>Flujo neto anual / Recuperación</span>
+                <span>Flujo neto anual / VAN (12%)</span>
                 <strong>{formatClp(simResult.annualNetFlow)}</strong>
                 <small>
-                  Payback: {simResult.paybackYears} años · Error pred.: {simResult.predError}%
+                  VAN: {formatClp(simResult.van)} · Payback: {simResult.paybackYears} años · ROI 5a:{' '}
+                  {simResult.roi5YearsPct}% · Error pred.: {simResult.predError}%
                 </small>
               </div>
             </div>
           </div>
         </section>
+      )}
+
+      {/* TAB 4: Evaluación Económica Completa (Anexo A y B) */}
+      {activeTab === 'economics' && (
+        <div className={styles.sectionStack}>
+          <section className={styles.econCompareGrid} aria-label="Comparación de escenarios anuales (Tabla 2.8)">
+            <article className={styles.kpiCard}>
+              <div className={styles.kpiTop}>
+                <span className={styles.kpiId}>ESCENARIO BASE (SIN PLATAFORMA)</span>
+                <span className={`${styles.kpiStatus} ${styles.kpiMet}`}>LÍNEA BASE</span>
+              </div>
+              <strong className={styles.kpiValue}>{formatClp(48000000)}/año</strong>
+              <span className={styles.kpiName}>Utilidad actual ($4.000.000/mes)</span>
+              <span className={styles.kpiMeta}>VAN (12%, 5a): +$130.052.063 · Payback: 1,2 años</span>
+            </article>
+
+            <article className={styles.kpiCard}>
+              <div className={styles.kpiTop}>
+                <span className={styles.kpiId}>PROPUESTA DUEÑO X</span>
+                <span className={`${styles.kpiStatus} ${styles.kpiWarn}`}>-24,64%</span>
+              </div>
+              <strong className={styles.kpiValue}>{formatClp(36173000)}/año</strong>
+              <span className={styles.kpiName}>$200.000/mes + 10% por reserva</span>
+              <span className={styles.kpiMeta}>Costo SaaS: $11.827.000 · VAN: +$87.418.375 · ROI 201%</span>
+            </article>
+
+            <article className={styles.kpiCard}>
+              <div className={styles.kpiTop}>
+                <span className={styles.kpiId}>PROPUESTA DEL EQUIPO</span>
+                <span className={`${styles.kpiStatus} ${styles.kpiMet}`}>RECOMENDADO</span>
+              </div>
+              <strong className={styles.kpiValue}>{formatClp(45312000)}/año</strong>
+              <span className={styles.kpiName}>$119.000/mes + $300 por reserva</span>
+              <span className={styles.kpiMeta}>Costo SaaS: $2.688.000 · VAN: +$120.362.425 (1,3 años)</span>
+            </article>
+          </section>
+
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div>
+                <span className={styles.kicker}>ANEXO A · TABLA 10.1 (INVERSIÓN $60.000.000 · TASA 12% · 5 AÑOS)</span>
+                <h3>Evaluación Económica y Análisis de Sensibilidad</h3>
+              </div>
+              <span className={styles.monoTag}>4.200 reservas/año · $94.270.000 ingreso base</span>
+            </div>
+
+            <div className={styles.dataTableWrap}>
+              <table className={styles.dataTable}>
+                <thead>
+                  <tr>
+                    <th>Escenario evaluado</th>
+                    <th className={styles.numCell}>Ingreso bruto</th>
+                    <th className={styles.numCell}>Plataforma</th>
+                    <th className={styles.numCell}>Flujo neto anual</th>
+                    <th className={styles.numCell}>Recuperación</th>
+                    <th className={styles.numCell}>VAN (12%)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {REPORT_ECONOMICS_DATA.scenariosTable10_1.map((row, idx) => (
+                    <tr key={row.name} className={idx === 2 ? styles.highlightRow : ''}>
+                      <td>{row.name}</td>
+                      <td className={styles.numCell}>{formatClp(row.gross)}</td>
+                      <td className={styles.numCell}>{formatClp(row.platform)}</td>
+                      <td className={styles.numCell}>{formatClp(row.net)}</td>
+                      <td className={styles.numCell}>{row.payback}</td>
+                      <td className={styles.numCell}>+{formatClp(row.van)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div className={styles.twoColGrid}>
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <span className={styles.kicker}>TABLA 2.6 · COSTOS ACTUALES DEL RECINTO</span>
+                  <h3>Estructura Operacional Dueño X</h3>
+                </div>
+              </div>
+              <div className={styles.dataTableWrap}>
+                <table className={styles.dataTable}>
+                  <thead>
+                    <tr>
+                      <th>Concepto</th>
+                      <th className={styles.numCell}>Mensual</th>
+                      <th className={styles.numCell}>Anual</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {REPORT_ECONOMICS_DATA.baseCosts.map((c) => (
+                      <tr key={c.item}>
+                        <td>{c.item}</td>
+                        <td className={styles.numCell}>{formatClp(c.monthly)}</td>
+                        <td className={styles.numCell}>{formatClp(c.annual)}</td>
+                      </tr>
+                    ))}
+                    <tr className={styles.totalRow}>
+                      <td>Total costos operacionales</td>
+                      <td className={styles.numCell}>{formatClp(3855833)}</td>
+                      <td className={styles.numCell}>{formatClp(46270000)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <span className={styles.kicker}>TABLA 2.7 Y ANEXO B · PRESUPUESTO DEL PROYECTO</span>
+                  <h3>Costos de Desarrollo e Implementación</h3>
+                </div>
+              </div>
+              <div className={styles.dataTableWrap}>
+                <table className={styles.dataTable}>
+                  <thead>
+                    <tr>
+                      <th>Categoría</th>
+                      <th className={styles.numCell}>Costo estimado (CLP)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {REPORT_BUDGET_DATA.summary.map((b) => (
+                      <tr key={b.category}>
+                        <td>{b.category}</td>
+                        <td className={styles.numCell}>{formatClp(b.amount)}</td>
+                      </tr>
+                    ))}
+                    <tr className={styles.highlightRow}>
+                      <td>Total desembolso directo</td>
+                      <td className={styles.numCell}>{formatClp(REPORT_BUDGET_DATA.directOutlay)}</td>
+                    </tr>
+                    <tr>
+                      <td>Horas de desarrollo valorizadas (630 h · no desembolsadas)</td>
+                      <td className={styles.numCell}>{formatClp(REPORT_BUDGET_DATA.valuedHours)}</td>
+                    </tr>
+                    <tr className={styles.totalRow}>
+                      <td>Costo total valorizado del proyecto</td>
+                      <td className={styles.numCell}>{formatClp(REPORT_BUDGET_DATA.totalValued)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: Alta y Configuración Inicial de Cancha (HU-11) */}
+      {activeTab === 'courts' && (
+        <div className={styles.sectionStack}>
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div>
+                <span className={styles.kicker}>HU-11 · ALTA DEL CLIENTE Y CONFIGURACIÓN DE CANCHA</span>
+                <h3>Registrar Nueva Cancha y Vincular Controlador ESP32</h3>
+              </div>
+              <span className={styles.monoTag}>{courts.length} canchas activas en el sistema</span>
+            </div>
+
+            {courtErr && (
+              <div className={styles.errorBox} role="alert">
+                <AlertTriangle size={16} />
+                <span>{courtErr}</span>
+              </div>
+            )}
+            {courtOk && (
+              <div className={styles.successBox} role="status">
+                <CheckCircle2 size={16} />
+                <span>{courtOk}</span>
+              </div>
+            )}
+
+            <form className={styles.pricingForm} onSubmit={handleCreateCourt}>
+              <div className={styles.formGrid}>
+                <div className={styles.field}>
+                  <label htmlFor="new-court-venue">Recinto deportivo</label>
+                  <select
+                    id="new-court-venue"
+                    value={newCourtForm.venueId}
+                    onChange={(e) => setNewCourtForm((p) => ({ ...p, venueId: e.target.value }))}
+                  >
+                    {venues.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} ({v.comuna})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="new-court-name">Nombre de la cancha</label>
+                  <input
+                    id="new-court-name"
+                    type="text"
+                    placeholder="Ej. Cancha Piloto 2"
+                    value={newCourtForm.name}
+                    onChange={(e) => setNewCourtForm((p) => ({ ...p, name: e.target.value }))}
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="new-court-roof">Cobertura</label>
+                  <select
+                    id="new-court-roof"
+                    value={newCourtForm.roofType}
+                    onChange={(e) => setNewCourtForm((p) => ({ ...p, roofType: e.target.value }))}
+                  >
+                    <option value="Descubierta">Descubierta (sin techo)</option>
+                    <option value="Techada">Techada</option>
+                  </select>
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="new-court-dim">Dimensiones</label>
+                  <input
+                    id="new-court-dim"
+                    type="text"
+                    value={newCourtForm.dimensions}
+                    onChange={(e) => setNewCourtForm((p) => ({ ...p, dimensions: e.target.value }))}
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="new-court-valle">Tarifa base valle (CLP/h)</label>
+                  <input
+                    id="new-court-valle"
+                    type="number"
+                    step="500"
+                    value={newCourtForm.valleyPriceClp}
+                    onChange={(e) =>
+                      setNewCourtForm((p) => ({ ...p, valleyPriceClp: e.target.value }))
+                    }
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="new-court-pico">Tarifa base pico (CLP/h)</label>
+                  <input
+                    id="new-court-pico"
+                    type="number"
+                    step="500"
+                    value={newCourtForm.peakPriceClp}
+                    onChange={(e) =>
+                      setNewCourtForm((p) => ({ ...p, peakPriceClp: e.target.value }))
+                    }
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="new-court-kw">Potencia iluminación (kW)</label>
+                  <input
+                    id="new-court-kw"
+                    type="number"
+                    step="0.1"
+                    value={newCourtForm.lightingPowerKw}
+                    onChange={(e) =>
+                      setNewCourtForm((p) => ({ ...p, lightingPowerKw: e.target.value }))
+                    }
+                  />
+                </div>
+
+                <div className={styles.field}>
+                  <label htmlFor="new-court-dev">ID dispositivo ESP32</label>
+                  <input
+                    id="new-court-dev"
+                    type="text"
+                    value={newCourtForm.deviceId}
+                    onChange={(e) => setNewCourtForm((p) => ({ ...p, deviceId: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className={styles.formFooter}>
+                <p className={styles.hintText}>
+                  Al guardar, la cancha queda habilitada con su regla de precios e identificador
+                  MQTT en Recintos y Reservas.
+                </p>
+                <button type="submit" className={styles.primaryBtn}>
+                  Dar de alta cancha (HU-11)
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div>
+                <span className={styles.kicker}>INVENTARIO DE CANCHAS CONFIGURADAS</span>
+                <h3>Canchas y Dispositivos IoT Asociados</h3>
+              </div>
+            </div>
+            <div className={styles.dataTableWrap}>
+              <table className={styles.dataTable}>
+                <thead>
+                  <tr>
+                    <th>Recinto / Cancha</th>
+                    <th>Tipo</th>
+                    <th>Dimensiones</th>
+                    <th className={styles.numCell}>Valle / Pico</th>
+                    <th className={styles.numCell}>Luz (kW)</th>
+                    <th>ESP32</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {courts.map((c) => (
+                    <tr key={c.id} className={c.isPilot ? styles.highlightRow : ''}>
+                      <td>
+                        <strong>{c.venueName}</strong> · {c.name}
+                      </td>
+                      <td>{c.roofType}</td>
+                      <td>{c.dimensions}</td>
+                      <td className={styles.numCell}>
+                        {formatClp(c.valleyPriceClp)} / {formatClp(c.peakPriceClp)}
+                      </td>
+                      <td className={styles.numCell}>{c.lightingPowerKw} kW</td>
+                      <td className={styles.monoCell}>{c.deviceId}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 6: Pruebas, Validación de Prototipo y Gobierno TI (Cap. 4, 5 y 6) */}
+      {activeTab === 'qa' && (
+        <div className={styles.sectionStack}>
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div>
+                <span className={styles.kicker}>NUMERAL 4.3 · TABLA 4.3 (VALIDACIÓN EXPERIMENTAL)</span>
+                <h3>Indicadores del Prototipo Funcional (KP-01 a KP-06)</h3>
+              </div>
+            </div>
+            <div className={styles.dataTableWrap}>
+              <table className={styles.dataTable}>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Indicador</th>
+                    <th>Caso</th>
+                    <th>Meta</th>
+                    <th>Resultado observado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PROTOTYPE_INDICATORS.map((kp) => (
+                    <tr key={kp.id}>
+                      <td className={styles.monoCell}>{kp.id}</td>
+                      <td>{kp.name}</td>
+                      <td className={styles.monoCell}>{kp.caseId}</td>
+                      <td className={styles.monoCell}>{kp.target}</td>
+                      <td>
+                        <span className={styles.qaBadgePass}>{kp.measured}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <div>
+                <span className={styles.kicker}>CAPÍTULO 5 · TABLA 5.2 (IEEE 829 / ISO 29119-3)</span>
+                <h3>Suite de Casos de Prueba (CP-01 a CP-11)</h3>
+              </div>
+              <button type="button" className={styles.primaryBtnInline} onClick={handleRunTestSuite}>
+                <Play size={14} />
+                <span>
+                  {lastTestRunAt ? `Re-ejecutar pruebas (${lastTestRunAt})` : 'Ejecutar suite en vivo'}
+                </span>
+              </button>
+            </div>
+            <div className={styles.dataTableWrap}>
+              <table className={styles.dataTable}>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Caso de prueba</th>
+                    <th>Resultado esperado</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {TEST_CASES_SPEC.map((cp) => {
+                    const live = testResults?.[cp.id];
+                    const statusText = live?.status || (cp.runnable ? 'Listo para ejecutar' : 'Requiere JMeter en VM');
+                    const badgeCls =
+                      live?.status === 'Aprobado'
+                        ? styles.qaBadgePass
+                        : live?.status === 'No aprobado'
+                          ? styles.qaBadgeFail
+                          : styles.qaBadgeWarn;
+                    return (
+                      <tr key={cp.id}>
+                        <td className={styles.monoCell}>{cp.id}</td>
+                        <td>
+                          <strong>{cp.name}</strong>
+                          {live?.detail && <div className={styles.kpiMeta}>{live.detail}</div>}
+                        </td>
+                        <td>{cp.expected}</td>
+                        <td>
+                          <span className={badgeCls}>{statusText}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div className={styles.twoColGrid}>
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <span className={styles.kicker}>TABLA 3.8 · OWASP TOP 10 &amp; LEY 21.719</span>
+                  <h3>Controles de Seguridad</h3>
+                </div>
+              </div>
+              <div className={styles.dataTableWrap}>
+                <table className={styles.dataTable}>
+                  <thead>
+                    <tr>
+                      <th>Control</th>
+                      <th>Implementación</th>
+                      <th>Referencia</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {SECURITY_CONTROLS.map((s) => (
+                      <tr key={s.control}>
+                        <td>{s.control}</td>
+                        <td>{s.impl}</td>
+                        <td className={styles.monoCell}>{s.norm}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <span className={styles.kicker}>CAPÍTULO 6 · TABLAS 6.2 Y 6.3 (ITIL 4 / CMDB)</span>
+                  <h3>Continuidad (RTO 4h / RPO 24h) y CMDB</h3>
+                </div>
+              </div>
+              <div className={styles.dataTableWrap}>
+                <table className={styles.dataTable}>
+                  <thead>
+                    <tr>
+                      <th>ID / Tipo</th>
+                      <th>Elemento o procedimiento</th>
+                      <th>Responsable</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CONTINUITY_PROCEDURES.map((p) => (
+                      <tr key={p.action}>
+                        <td className={styles.monoCell}>{p.type}</td>
+                        <td>{p.action}</td>
+                        <td>{p.owner}</td>
+                      </tr>
+                    ))}
+                    {CMDB_ITEMS.map((c) => (
+                      <tr key={c.id} className={styles.highlightRow}>
+                        <td className={styles.monoCell}>{c.id}</td>
+                        <td>
+                          {c.name} ({c.version})
+                        </td>
+                        <td>{c.owner}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
       )}
 
       {/* TAB 4: Alertas IoT, SLA e Incidencias */}
@@ -578,7 +1131,7 @@ export function OwnerDashboardPage() {
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
               <div>
-                <span className={styles.kicker}>UC12 / HU-12 · BITÁCORA DE INCIDENCIAS (TABLA 18)</span>
+                <span className={styles.kicker}>UC12 / HU-12 · BITÁCORA DE INCIDENCIAS (TABLA 6.4)</span>
                 <h3>Alertas de Falla y Tickets del Predio</h3>
               </div>
             </div>
