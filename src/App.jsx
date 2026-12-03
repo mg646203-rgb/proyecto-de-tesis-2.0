@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ReservasProvider } from './context/ReservasContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
@@ -20,15 +20,13 @@ export function App() {
   return (
     <AuthProvider>
       <ReservasProvider>
-        <BrowserRouter>
+        <HashRouter>
           <Routes>
-            {/* Rutas públicas exclusivas para usuarios no autenticados */}
             <Route element={<PublicOnlyRoute />}>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/registro" element={<RegisterPage />} />
             </Route>
 
-            {/* Rutas de Jugador (y consulta de recintos/consola) */}
             <Route element={<ProtectedRoute allowedRoles={['player', 'owner']} />}>
               <Route path="/canchas" element={<CanchasPage />} />
             </Route>
@@ -41,21 +39,18 @@ export function App() {
               <Route path="/mi-acceso-qr" element={<AccesoQrPage />} />
             </Route>
 
-            {/* Ruta exclusiva Dueño X (CP-06) */}
             <Route element={<ProtectedRoute allowedRoles={['owner']} />}>
               <Route path="/panel-dueno" element={<OwnerDashboardPage />} />
             </Route>
 
-            {/* Ruta Operación en Predio: Funcionario y Dueño X */}
             <Route element={<ProtectedRoute allowedRoles={['staff', 'owner']} />}>
               <Route path="/operacion" element={<StaffOperacionPage />} />
             </Route>
 
-            {/* Redirecciones por defecto según rol */}
             <Route path="/" element={<RoleHomeRedirect />} />
             <Route path="*" element={<RoleHomeRedirect />} />
           </Routes>
-        </BrowserRouter>
+        </HashRouter>
       </ReservasProvider>
     </AuthProvider>
   );

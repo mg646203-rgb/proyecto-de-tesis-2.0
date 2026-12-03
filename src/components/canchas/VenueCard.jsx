@@ -9,7 +9,6 @@ export function VenueCard({ court, featured = false, onReserve }) {
 
   return (
     <article className={`${styles.card} ${featured ? styles.cardFeatured : ''}`}>
-      {/* Esquema técnico de cancha */}
       <div className={styles.blueprintPane}>
         <div className={styles.blueprintTop}>
           <span className={`${styles.statusPill} ${isAvailable ? styles.statusFree : styles.statusBusy}`}>
@@ -72,7 +71,6 @@ export function VenueCard({ court, featured = false, onReserve }) {
             stroke="rgba(255, 255, 255, 0.14)"
             strokeWidth="1"
           />
-          {/* Marcadores de torres LED */}
           <circle cx="16" cy="16" r="2.5" fill="rgba(163, 230, 53, 0.7)" />
           <circle cx="244" cy="16" r="2.5" fill="rgba(163, 230, 53, 0.7)" />
           <circle cx="16" cy="104" r="2.5" fill="rgba(163, 230, 53, 0.7)" />
@@ -87,7 +85,6 @@ export function VenueCard({ court, featured = false, onReserve }) {
         </div>
       </div>
 
-      {/* Información y acciones */}
       <div className={styles.contentPane}>
         <div className={styles.headerRow}>
           <div>

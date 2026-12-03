@@ -1,25 +1,14 @@
-/*
- * CanCha Smart-Complex — Firmware ESP32 DevKit (Sección 3.8 y Tabla 2.11)
- * - Comunicación MQTT 3.1.1 sobre TLS (puerto 8883, keep-alive 30 s)
- * - Lectura de código QR por puerto serial (UART2)
- * - Apertura automática con Servomotor (prototipo) / Cerradura 12V (relé ch1)
- * - Control de 5 luminarias 100W mediante Relé optoacoplado ch2 / Contactor 25A
- * - Sensores de presencia PIR (2x) y respaldo local offline (lista QR cada 15 min)
- */
-
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <ESP32Servo.h>
 
-// Pines físicos del prototipo / tablero
 const int PIN_SERVO_PUERTA = 13;
 const int PIN_RELE_ACCESO  = 26;
 const int PIN_RELE_LUCES   = 27;
 const int PIN_PIR_1        = 34;
 const int PIN_PIR_2        = 35;
 
-// Credenciales Wi-Fi y Broker Mosquitto TLS
 const char* WIFI_SSID     = "CanCha_Predio_WiFi";
 const char* WIFI_PASS     = "CAMBIAR_PASSWORD";
 const char* MQTT_BROKER   = "broker.canchasmart.cl";
@@ -30,15 +19,14 @@ WiFiClientSecure tlsClient;
 PubSubClient mqtt(tlsClient);
 Servo puertaServo;
 
-// Lista local de respaldo (sincronizada cada 15 min para modo offline CP-05)
 String localQrAllowlist[20];
 int allowlistCount = 0;
 
 void abrirAcceso() {
   digitalWrite(PIN_RELE_ACCESO, HIGH);
-  puertaServo.write(90); // Abrir puerta en maqueta
+  puertaServo.write(90);
   delay(3500);
-  puertaServo.write(0);  // Cerrar puerta
+  puertaServo.write(0);
   digitalWrite(PIN_RELE_ACCESO, LOW);
 }
 
@@ -69,7 +57,7 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
 
 void setup() {
   Serial.begin(115200);
-  Serial2.begin(9600); // Lector QR serial
+  Serial2.begin(9600);
 
   pinMode(PIN_RELE_ACCESO, OUTPUT);
   pinMode(PIN_RELE_LUCES, OUTPUT);
@@ -82,7 +70,7 @@ void setup() {
   puertaServo.write(0);
 
   WiFi.begin(WIFI_SSID, WIFI_PASS);
-  tlsClient.setInsecure(); // En producción cargar certificado CA del broker
+  tlsClient.setInsecure();
   mqtt.setServer(MQTT_BROKER, MQTT_PORT);
   mqtt.setKeepAlive(30);
   mqtt.setCallback(onMqttMessage);
@@ -97,7 +85,6 @@ void loop() {
   }
   mqtt.loop();
 
-  // Lectura de QR desde lector serial
   if (Serial2.available()) {
     String qrCode = Serial2.readStringUntil('\n');
     qrCode.trim();
@@ -105,14 +92,12 @@ void loop() {
       if (mqtt.connected()) {
         mqtt.publish("cancha/ESP32-PILOTO-01/qr/validar", qrCode.c_str(), false);
       } else if (validarQrLocal(qrCode)) {
-        // Modo de respaldo offline (CP-05)
         abrirAcceso();
         controlarIluminacion(true);
       }
     }
   }
 
-  // Telemetría de sensores PIR (QoS 0)
   static unsigned long lastPirSend = 0;
   if (millis() - lastPirSend > 10000 && mqtt.connected()) {
     lastPirSend = millis();

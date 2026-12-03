@@ -1,16 +1,7 @@
-/**
- * Utilidades de sanitización y validación estricta en cliente.
- * Pensado como primera línea de defensa antes de enviar datos al backend.
- */
-
 const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
 const NAME_REGEX = /^[a-zA-ZÀ-ÿ\u00f1\u00d1\s'-]{3,80}$/;
 const PHONE_REGEX = /^\+?[0-9\s-]{8,16}$/;
 
-/**
- * Elimina caracteres de control, etiquetas HTML y espacios extremos
- * para mitigar inyecciones básicas en inputs de texto.
- */
 export function sanitizeInput(value = '') {
   if (typeof value !== 'string') return '';
   return value
@@ -52,10 +43,6 @@ export function validatePhone(phone) {
   return '';
 }
 
-/**
- * Evalúa la fortaleza de la contraseña bajo criterios de seguridad modernos.
- * @param {string} password
- */
 export function evaluatePasswordStrength(password = '') {
   const checks = {
     minLength: password.length >= 8,

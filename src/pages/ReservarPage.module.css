@@ -95,7 +95,6 @@
   color: var(--accent);
 }
 
-/* Calendario horizontal compacto */
 .dateStrip {
   display: flex;
   gap: 0.5rem;
@@ -157,7 +156,6 @@
   color: var(--text-muted);
 }
 
-/* Matriz horaria */
 .slotsHeader {
   display: flex;
   align-items: flex-end;
@@ -312,7 +310,6 @@
   color: var(--accent-ink);
 }
 
-/* Panel lateral fijo */
 .rightCol {
   display: flex;
   flex-direction: column;

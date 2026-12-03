@@ -131,7 +131,6 @@
   cursor: not-allowed;
 }
 
-/* Selector de fuente de telemetría */
 .sourceBar {
   padding: 0.6rem 0.85rem;
   border-radius: var(--radius-xs);

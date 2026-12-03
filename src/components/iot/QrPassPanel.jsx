@@ -87,7 +87,6 @@ export function QrPassPanel({ booking, accessStatus }) {
         </p>
       </div>
 
-      {/* Línea de corte estilo ticket */}
       <div className={styles.perforation} aria-hidden="true">
         <span className={styles.notchLeft} />
         <span className={styles.dashLine} />

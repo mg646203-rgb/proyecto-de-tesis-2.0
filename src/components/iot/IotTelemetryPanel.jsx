@@ -52,7 +52,6 @@ export function IotTelemetryPanel({
         </span>
       </div>
 
-      {/* Controles de simulación QR */}
       <div className={styles.controlStripThree}>
         <button
           type="button"
@@ -83,7 +82,6 @@ export function IotTelemetryPanel({
         </button>
       </div>
 
-      {/* Enlace de red y modo respaldo (CP-05) */}
       <div className={styles.sourceBar}>
         <div className={styles.sourceLabel}>
           {networkMode === 'offline' ? <WifiOff size={14} /> : <Wifi size={14} />}
@@ -117,7 +115,6 @@ export function IotTelemetryPanel({
         </div>
       </div>
 
-      {/* Selector de fuente de telemetría (ESP32 + 2x PIR) */}
       <div className={styles.sourceBar}>
         <div className={styles.sourceLabel}>
           <Cpu size={14} />
@@ -165,7 +162,6 @@ export function IotTelemetryPanel({
         </div>
       )}
 
-      {/* Bento HUD */}
       <div className={styles.hudGrid}>
         <article className={`${styles.hudCard} ${isAccessActive ? styles.hudCardActive : ''}`}>
           <div className={styles.hudTop}>
@@ -226,7 +222,6 @@ export function IotTelemetryPanel({
         </article>
       </div>
 
-      {/* Registro de eventos con marca HH:MM:SS */}
       <div className={styles.logBox}>
         <div className={styles.logHeader}>
           <Terminal size={14} />

@@ -1,8 +1,3 @@
-/**
- * Términos de uso, reglamento y protección de datos para CanCha Smart-Complex (Ñuble, Chile).
- * Alineado con Ley N.° 21.719 (Protección de Datos Personales) y Ley N.° 19.496 (Consumidor).
- */
-
 export const LEGAL_VERSION = '2026.4';
 export const LEGAL_UPDATED_AT = '26 de noviembre de 2026';
 

@@ -6,7 +6,6 @@ const HEAT_H = 108;
 const COOL_DOWN_MS = 3500;
 const WARM_UP_MS = 850;
 
-// Precalcula paleta térmica: Verde Lima -> Amarillo -> Naranja -> Rojo térmico
 function buildThermalLut() {
   const lut = new Uint8ClampedArray(256 * 4);
   const stops = [
@@ -43,13 +42,11 @@ const THERMAL_LUT = buildThermalLut();
 
 function createInitialPlayers() {
   return [
-    // Equipo Norte (5 jugadores: 1 arquero + 4 de campo)
     { id: 0, role: 'gk-north', x: 0.1, y: 0.5, vx: 0, vy: 0, phase: 0.2, homeX: 0.1, homeY: 0.5 },
     { id: 1, role: 'field', x: 0.28, y: 0.26, vx: 0.02, vy: 0.01, phase: 1.1, homeX: 0.34, homeY: 0.26 },
     { id: 2, role: 'field', x: 0.36, y: 0.72, vx: -0.01, vy: 0.02, phase: 2.3, homeX: 0.36, homeY: 0.72 },
     { id: 3, role: 'field', x: 0.48, y: 0.42, vx: 0.02, vy: -0.02, phase: 3.4, homeX: 0.54, homeY: 0.42 },
     { id: 4, role: 'field', x: 0.62, y: 0.64, vx: -0.02, vy: 0.01, phase: 4.1, homeX: 0.64, homeY: 0.62 },
-    // Equipo Sur (5 jugadores: 1 arquero + 4 de campo)
     { id: 5, role: 'gk-south', x: 0.9, y: 0.5, vx: 0, vy: 0, phase: 0.9, homeX: 0.9, homeY: 0.5 },
     { id: 6, role: 'field', x: 0.72, y: 0.3, vx: -0.02, vy: 0.02, phase: 1.8, homeX: 0.68, homeY: 0.3 },
     { id: 7, role: 'field', x: 0.66, y: 0.75, vx: 0.01, vy: -0.02, phase: 2.9, homeX: 0.65, homeY: 0.74 },
@@ -174,7 +171,6 @@ export function ThermalPitchCanvas({
     resizeObserver.observe(container);
 
     function stepSimulation(dtSec, timeSec) {
-      // Punto de atención del juego desplazándose entre áreas y medio campo
       ballFocus.x = 0.5 + Math.sin(timeSec * 0.42) * 0.28 + Math.cos(timeSec * 0.19) * 0.08;
       ballFocus.y = 0.5 + Math.cos(timeSec * 0.53) * 0.27;
 
@@ -252,7 +248,6 @@ export function ThermalPitchCanvas({
     }
 
     function drawPitchAndHud(width, height) {
-      // Fondo base radar térmico
       ctx.fillStyle = '#0B0D12';
       ctx.fillRect(0, 0, width, height);
 
@@ -261,14 +256,12 @@ export function ThermalPitchCanvas({
       const pitchW = width - padX * 2;
       const pitchH = height - padY * 2;
 
-      // Tono frío azulado cuando está inactiva / modo espera
       const coldFactor = 1 - heatIntensity;
       if (coldFactor > 0.02) {
         ctx.fillStyle = `rgba(30, 58, 138, ${0.14 * coldFactor})`;
         ctx.fillRect(padX, padY, pitchW, pitchH);
       }
 
-      // Grilla de telemetría sutil
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
       ctx.lineWidth = 1;
       const cols = 10;
@@ -288,7 +281,6 @@ export function ThermalPitchCanvas({
         ctx.stroke();
       }
 
-      // Capa de mapa de calor suavizada
       if (heatIntensity > 0.005) {
         ctx.save();
         ctx.imageSmoothingEnabled = true;
@@ -297,11 +289,9 @@ export function ThermalPitchCanvas({
         ctx.restore();
       }
 
-      // Líneas reglamentarias de Baby Fútbol (1px rgba(255,255,255,0.18))
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
       ctx.lineWidth = 1;
 
-      // Perímetro cancha
       ctx.strokeRect(
         Math.round(padX) + 0.5,
         Math.round(padY) + 0.5,
@@ -309,7 +299,6 @@ export function ThermalPitchCanvas({
         Math.round(pitchH)
       );
 
-      // Línea de mediocampo
       const midX = Math.round(padX + pitchW / 2) + 0.5;
       const midY = padY + pitchH / 2;
       ctx.beginPath();
@@ -317,7 +306,6 @@ export function ThermalPitchCanvas({
       ctx.lineTo(midX, padY + pitchH);
       ctx.stroke();
 
-      // Círculo central y punto de saque
       const circleR = pitchH * 0.18;
       ctx.beginPath();
       ctx.arc(midX, midY, circleR, 0, Math.PI * 2);
@@ -328,29 +316,23 @@ export function ThermalPitchCanvas({
       ctx.arc(midX, midY, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Áreas de arco (Norte izquierda / Sur derecha)
       const areaW = pitchW * 0.15;
       const areaH = pitchH * 0.52;
       const areaTop = Math.round(midY - areaH / 2) + 0.5;
 
-      // Área Norte
       ctx.strokeRect(Math.round(padX) + 0.5, areaTop, Math.round(areaW), Math.round(areaH));
-      // Arco Norte (exterior sutil)
       const goalH = pitchH * 0.24;
       const goalTop = Math.round(midY - goalH / 2) + 0.5;
       ctx.strokeRect(Math.round(padX - 6) + 0.5, goalTop, 6, Math.round(goalH));
 
-      // Área Sur
       ctx.strokeRect(
         Math.round(padX + pitchW - areaW) + 0.5,
         areaTop,
         Math.round(areaW),
         Math.round(areaH)
       );
-      // Arco Sur
       ctx.strokeRect(Math.round(padX + pitchW) + 0.5, goalTop, 6, Math.round(goalH));
 
-      // Arcos de esquina
       const cornerR = 8;
       ctx.beginPath();
       ctx.arc(padX, padY, cornerR, 0, Math.PI / 2);
@@ -365,7 +347,6 @@ export function ThermalPitchCanvas({
       ctx.arc(padX, padY + pitchH, cornerR, Math.PI * 1.5, Math.PI * 2);
       ctx.stroke();
 
-      // Etiquetas de telemetría en esquinas
       ctx.font = '600 10px "JetBrains Mono", monospace';
       ctx.fillStyle = 'rgba(154, 163, 181, 0.72)';
       ctx.textBaseline = 'middle';
@@ -382,7 +363,6 @@ export function ThermalPitchCanvas({
         height - padY * 0.48
       );
 
-      // Estado central cuando está fría o enfriando
       if (heatIntensity < 0.05) {
         ctx.save();
         const badgeText = 'SIN ACTIVIDAD TÉRMICA · MODO ESPERA';
@@ -479,7 +459,6 @@ export function ThermalPitchCanvas({
 
     wakeLoopRef.current = ensureLoopRunning;
 
-    // Inicia renderizado inicial o bucle
     lastTimestamp = performance.now();
     drawFrame(0, lastTimestamp);
     if (isActiveRef.current || heatIntensity > 0.005) {

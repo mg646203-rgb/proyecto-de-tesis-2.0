@@ -1,9 +1,3 @@
-/**
- * Servicio de telemetría IoT y enlace MQTT 3.1.1 sobre TLS (puerto 8883) para controlador ESP32 DevKit.
- * Soporta enlace principal Wi-Fi, respaldo 4G, modo offline con lista local de QR cada 15 min
- * y lectura de sensores PIR (2), lector QR serial, relé optoacoplado 2 canales, contactor 25 A y cerradura 12 V.
- */
-
 const STORAGE_SOURCE_KEY = 'cancha_smart_telemetry_source_v2';
 const STORAGE_NETWORK_KEY = 'cancha_smart_network_mode_v2';
 
@@ -19,7 +13,6 @@ function safeSetStorage(key, value) {
   try {
     localStorage.setItem(key, value);
   } catch {
-    // Ignorar si localStorage no está disponible
   }
 }
 
@@ -45,7 +38,6 @@ function emitChange() {
     try {
       listener(snapshot);
     } catch {
-      // Aislar errores de suscriptores individuales
     }
   });
 }
@@ -103,11 +95,6 @@ export function syncLocalQrCache() {
   return getHardwareSensorSnapshot();
 }
 
-/**
- * Función pública preparada para recibir señales desde ESP32 / puente serial / WebSocket / MQTT.
- * @param {boolean} isActive - true cuando los sensores PIR detectan ocupación en cancha.
- * @param {string} [origin] - Identificador opcional del controlador/pin (ej. "ESP32 GPIO34 PIR").
- */
 export function setPresenceSensorState(
   isActive,
   origin = 'Señal Sensor PIR (ESP32 DevKit)'

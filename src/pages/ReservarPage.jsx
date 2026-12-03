@@ -93,7 +93,6 @@ export function ReservarPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
-  // BPMN Proceso 1: Bloqueo temporal de 15 minutos + Pasarela de pago
   const [activeHold, setActiveHold] = useState(null);
   const [holdSecondsLeft, setHoldSecondsLeft] = useState(0);
   const [selectedGateway, setSelectedGateway] = useState('Webpay Plus');
@@ -273,7 +272,6 @@ export function ReservarPage() {
     >
       <div className={styles.layout}>
         <div className={styles.leftCol}>
-          {/* 1. Recinto y cancha */}
           <section className={styles.panel}>
             <div className={styles.panelTop}>
               <span className={styles.stepLabel}>01 / COMPLEJO Y CANCHA</span>
@@ -340,7 +338,6 @@ export function ReservarPage() {
             )}
           </section>
 
-          {/* 2. Calendario horizontal compacto */}
           <section className={styles.panel}>
             <div className={styles.panelTop}>
               <span className={styles.stepLabel}>02 / FECHA</span>
@@ -376,7 +373,6 @@ export function ReservarPage() {
             </div>
           </section>
 
-          {/* 3. Matriz de bloques horarios con tarificación dinámica */}
           <section className={styles.panel}>
             <div className={styles.slotsHeader}>
               <div>
@@ -466,7 +462,6 @@ export function ReservarPage() {
           </section>
         </div>
 
-        {/* Panel lateral fijo de resumen y pasarela */}
         <aside className={styles.rightCol}>
           <form className={styles.summaryCard} onSubmit={handleInitiateHold}>
             <div className={styles.summaryHeader}>
@@ -643,7 +638,6 @@ export function ReservarPage() {
         </aside>
       </div>
 
-      {/* Comprobante digital post-pago (Ley N.° 19.496) */}
       {receiptModal && (
         <div className={styles.modalOverlay} role="dialog" aria-modal="true" aria-label="Comprobante de reserva">
           <div className={styles.modalCard}>

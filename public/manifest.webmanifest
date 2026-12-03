@@ -2,14 +2,14 @@
   "name": "CanCha Smart-Complex — Gestión Inteligente & IoT",
   "short_name": "CanCha Smart",
   "description": "Plataforma SaaS PWA de reservas en línea, tarificación dinámica, control de acceso QR e iluminación automática IoT para canchas de baby fútbol en Chillán y Ñuble.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#090a0f",
   "theme_color": "#a3e635",
   "lang": "es-CL",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

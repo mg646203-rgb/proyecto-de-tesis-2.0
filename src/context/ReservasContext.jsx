@@ -342,7 +342,6 @@ export function ReservasProvider({ children }) {
     setIotStatesMap((prev) => ({ ...prev, [activeBooking.id]: updated }));
   }, [activeBooking, iotStatesMap, hardwareSnapshot.networkMode]);
 
-  // CP-03: Probar rechazo de QR vencido o de otro horario en el lector serial del ESP32
   const simulateInvalidQrScan = useCallback(() => {
     if (!activeBooking) return;
     const current = iotStatesMap[activeBooking.id] || iotSensorsApi.getDefaultState(activeBooking);

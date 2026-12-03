@@ -1,6 +1,3 @@
--- Esquema relacional PostgreSQL 16 para CanCha Smart-Complex
--- Basado en la Figura 3.6 y Tabla 10.4 (Anexo D) del Informe ES2.
-
 CREATE TABLE IF NOT EXISTS dueno (
   id_dueno SERIAL PRIMARY KEY,
   nombre VARCHAR(120) NOT NULL,
@@ -28,7 +25,6 @@ CREATE TABLE IF NOT EXISTS regla_precio (
   precio_min INTEGER NOT NULL,
   precio_max INTEGER NOT NULL,
   vigente_desde DATE NOT NULL DEFAULT CURRENT_DATE,
-  -- Validación CP-02: precio_min <= precio_base <= precio_max
   CONSTRAINT chk_regla_precio_limites CHECK (
     precio_min > 0 AND precio_min <= precio_base AND precio_base <= precio_max
   )
@@ -64,7 +60,6 @@ CREATE TABLE IF NOT EXISTS reserva (
   codigo_qr VARCHAR(64) NOT NULL UNIQUE,
   expira_bloqueo_en TIMESTAMPTZ,
   creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  -- Validación CP-01: reserva atómica única por franja y fecha cuando está activa
   CONSTRAINT uq_reserva_franja_fecha UNIQUE (id_franja, fecha)
 );
 

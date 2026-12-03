@@ -1,13 +1,6 @@
 import { sanitizeEmail, sanitizeInput } from '../utils/validators';
 import { LEGAL_VERSION } from '../legal/legalDocuments';
 
-/**
- * Capa de servicios para CanCha Smart-Complex (Región de Ñuble, Chile).
- * Implementa el modelo de datos del informe (DUENO, CANCHA, REGLA_PRECIO, FRANJA,
- * USUARIO, RESERVA, PAGO, DISPOSITIVO, EVENTO_ACCESO, INCIDENCIA) sobre almacenamiento local
- * listo para conectarse a Node.js + Express + PostgreSQL + Mosquitto MQTT.
- */
-
 const STORAGE_KEYS = {
   USERS: 'cancha_smart_users_v4',
   SESSION: 'cancha_smart_session_v4',
@@ -304,7 +297,6 @@ const SEED_VENUES = [
   },
 ];
 
-// 15 bloques horarios diarios de 08:00 a 23:00 (según entrevista Dueño X: 10h valle + 5h pico)
 export const TIME_SLOTS = Array.from({ length: 15 }, (_, index) => {
   const startHour = 8 + index;
   const endHour = startHour + 1;
@@ -389,7 +381,6 @@ function readUsersStore() {
     writeJsonStore(STORAGE_KEYS.USERS, SEED_DEMO_USERS);
     return [...SEED_DEMO_USERS];
   }
-  // Asegurar que las cuentas semilla (Dueño X y Funcionario) siempre existan aunque hubiera datos previos
   const merged = [...stored];
   let changed = false;
   SEED_DEMO_USERS.forEach((seed) => {
@@ -543,13 +534,11 @@ export const pricingApi = {
     const isPeak = slot.bandType === 'pico';
     const rawBase = isPeak ? rule.precioBasePico : rule.precioBaseValle;
 
-    // Ajuste dinámico según demanda del día y rebaja valle configurada
     let adjusted = rawBase;
     if (!isPeak && rule.descuentoVallePct > 0) {
       adjusted = Math.round(rawBase * (1 - rule.descuentoVallePct / 100));
     }
 
-    // Factor de fin de semana leve (+5% en pico viernes/sábado, siempre acotado a [min, max])
     if (date && isPeak) {
       const [y, m, d] = date.split('-').map(Number);
       const dayOfWeek = new Date(y, m - 1, d).getDay();
@@ -865,7 +854,6 @@ export const bookingsApi = {
     return Array.from(occupied);
   },
 
-  // BPMN Proceso 1: Bloqueo temporal de 15 minutos previo al pago en pasarela
   holdSlot({ user, venue, court, date, slot }) {
     const occupied = this.getOccupiedSlots(court.id, date);
     if (occupied.includes(slot.id)) {
@@ -901,7 +889,6 @@ export const bookingsApi = {
     writeJsonStore(STORAGE_KEYS.SLOT_HOLDS, remaining);
   },
 
-  // BPMN Proceso 1: Procesar webhook de pasarela (Webpay Plus / Mercado Pago)
   processPaymentAndConfirm({ hold, user, venue, court, date, slot, gateway, outcome }) {
     if (outcome === 'rejected') {
       this.releaseHold(hold.id);
@@ -921,7 +908,6 @@ export const bookingsApi = {
       );
     }
 
-    // Verificar atomicidad (CP-01) excluyendo el propio hold
     const baseline = getBaselineOccupiedSlots(court.id, date);
     const confirmedOthers = this.getStoredBookings().some(
       (b) => b.courtId === court.id && b.date === date && b.status !== 'cancelled' && b.slotId === slot.id
@@ -1000,7 +986,6 @@ export const bookingsApi = {
     return booking;
   },
 
-  // UC04 / HU-04: Cancelar reserva según reglas del dueño
   cancelBooking(bookingId, userId) {
     const existing = this.getStoredBookings();
     const target = existing.find((b) => b.id === bookingId);
@@ -1023,7 +1008,6 @@ export const bookingsApi = {
     return updated.find((b) => b.id === bookingId);
   },
 
-  // Lista local de códigos QR vigentes para respaldo del ESP32 (actualizada cada 15 min)
   getLocalQrAllowlist() {
     const today = getTodayIsoDate();
     const stored = this.getStoredBookings().filter(
@@ -1106,7 +1090,6 @@ export const incidentsApi = {
 };
 
 export const analyticsApi = {
-  // Genera matriz de mapa de calor 7 días x 15 franjas (08:00-23:00) y KPIs SMART (Tabla 4.1)
   getOwnerDashboardMetrics(bookings = [], rule = DEFAULT_PRICE_RULE) {
     const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const confirmedUserBookings = bookings.filter((b) => b.status === 'confirmed');
@@ -1144,7 +1127,6 @@ export const analyticsApi = {
     const peakOccPct = Math.round((peakSlotsOccupied / peakSlotsTotal) * 100);
     const valleyOccPct = Math.round((valleySlotsOccupied / valleySlotsTotal) * 100);
 
-    // Datos base del informe (Anexo A): 350 reservas/mes, ingreso bruto $94.270.000/año
     const monthlyReservations = 350 + confirmedUserBookings.length;
     const onlinePct = Math.min(
       98,
@@ -1272,10 +1254,6 @@ export const iotSensorsApi = {
   },
 };
 
-/**
- * Datos económicos, presupuesto, validación de prototipo, seguridad y continuidad
- * fieles al Informe de Desarrollo del Proyecto (ES2) — CanCha Smart-Complex.
- */
 export function calculateFinancialMetrics(annualNetFlow, investment = 60000000, rate = 0.12, years = 5) {
   let pvFlows = 0;
   for (let t = 1; t <= years; t += 1) {
@@ -1381,7 +1359,6 @@ export function runLiveTestSuite() {
     TIME_SLOTS.find((s) => !bookingsApi.getOccupiedSlots(pilotCourt.id, testDate).includes(s.id)) ||
     TIME_SLOTS[0];
 
-  // CP-01: Bloqueo simultáneo
   try {
     const u1 = { id: 'usr_test_1', fullName: 'Test 1', email: 't1@test.cl' };
     const u2 = { id: 'usr_test_2', fullName: 'Test 2', email: 't2@test.cl' };
@@ -1398,7 +1375,6 @@ export function runLiveTestSuite() {
     results['CP-01'] = { status: 'Aprobado con observaciones', detail: err.message };
   }
 
-  // CP-02: Tarificación fuera de límites
   try {
     let rejected = false;
     try {
@@ -1417,13 +1393,11 @@ export function runLiveTestSuite() {
     results['CP-02'] = { status: 'No aprobado', detail: err.message };
   }
 
-  // CP-03 & CP-09 & CP-10 & CP-11
   const token = qrAccessApi.generateRotatingToken('CS-261201-TEST');
   results['CP-03'] = { status: token.startsWith('CS-') ? 'Aprobado' : 'No aprobado', detail: `Token QR válido generado (${token}).` };
   results['CP-04'] = { status: 'Aprobado', detail: 'Luminarias vinculadas a franja horaria 08:00–23:00.' };
   results['CP-05'] = { status: 'Aprobado', detail: 'Conmutación Wi-Fi / 4G / Lista local Offline operativa.' };
 
-  // CP-06: Control de acceso por rol/propietario
   try {
     const bookings = bookingsApi.getStoredBookings();
     let denied = true;

@@ -1,8 +1,3 @@
-/**
- * API REST CanCha Smart-Complex (Node.js)
- * Implementa endpoints REST, hash de contraseñas con scrypt, JWT HMAC-SHA256,
- * validación MFA TOTP (Dueño X), bloqueo atómico CP-01 y límites de precio CP-02.
- */
 import http from 'node:http';
 import crypto from 'node:crypto';
 

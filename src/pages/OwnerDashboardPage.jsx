@@ -85,7 +85,6 @@ export function OwnerDashboardPage() {
     [priceRulesMap, selectedCourt]
   );
 
-  // Estado del formulario de tarificación dinámica (UC06 / HU-08 / CP-02)
   const [ruleForm, setRuleForm] = useState(() => ({
     precioBaseValle: currentRule.precioBaseValle,
     precioBasePico: currentRule.precioBasePico,
@@ -112,11 +111,10 @@ export function OwnerDashboardPage() {
     setRuleSavedMsg('');
   }, [currentRule]);
 
-  // Estado del simulador financiero offline (UC08 / HU-10 / HU-15)
   const [simDiscountPct, setSimDiscountPct] = useState(15);
   const [simElasticity, setSimElasticity] = useState(1.2);
-  const [simStaffSaved, setSimStaffSaved] = useState(0); // 0, 300000, 600000, 900000
-  const [simPlan, setSimPlan] = useState('owner'); // 'owner' | 'startup'
+  const [simStaffSaved, setSimStaffSaved] = useState(0);
+  const [simPlan, setSimPlan] = useState('owner');
 
   const dashboard = useMemo(
     () => analyticsApi.getOwnerDashboardMetrics(allBookings, currentRule),
@@ -131,7 +129,7 @@ export function OwnerDashboardPage() {
       Math.round(valleyBasePrice * (1 - simDiscountPct / 100))
     );
 
-    const baseValleyOcc = 0.3; // 30% línea base informe (Tabla 10 K2)
+    const baseValleyOcc = 0.3;
     const occLift = (simDiscountPct / 100) * simElasticity;
     const newValleyOcc = Math.min(0.85, baseValleyOcc * (1 + occLift));
 
@@ -173,7 +171,6 @@ export function OwnerDashboardPage() {
     };
   }, [currentRule, simDiscountPct, simElasticity, simStaffSaved, simPlan]);
 
-  // Estado HU-11: Alta y configuración inicial de cancha
   const [newCourtForm, setNewCourtForm] = useState({
     venueId: venues[0]?.id || 'ven_piloto_chillan',
     name: '',
@@ -188,7 +185,6 @@ export function OwnerDashboardPage() {
   const [courtErr, setCourtErr] = useState('');
   const [courtOk, setCourtOk] = useState('');
 
-  // Estado suite de pruebas Cap. 5
   const [testResults, setTestResults] = useState(null);
   const [lastTestRunAt, setLastTestRunAt] = useState('');
 
@@ -260,7 +256,6 @@ export function OwnerDashboardPage() {
         </div>
       }
     >
-      {/* Tabs de navegación interna */}
       <div className={styles.tabsBar} role="tablist" aria-label="Vistas del Dueño X">
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -284,7 +279,6 @@ export function OwnerDashboardPage() {
         })}
       </div>
 
-      {/* TAB 1: KPIs SMART y Mapa de Calor */}
       {activeTab === 'kpis' && (
         <div className={styles.sectionStack}>
           <section className={styles.kpiGrid} aria-label="Indicadores KPI SMART">
@@ -370,7 +364,6 @@ export function OwnerDashboardPage() {
         </div>
       )}
 
-      {/* TAB 2: Reglas de Tarificación Dinámica */}
       {activeTab === 'pricing' && (
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
@@ -492,7 +485,6 @@ export function OwnerDashboardPage() {
         </section>
       )}
 
-      {/* TAB 3: Simulador de Rebaja en Valle (Modo Offline HU-15) */}
       {activeTab === 'simulator' && (
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
@@ -601,7 +593,6 @@ export function OwnerDashboardPage() {
         </section>
       )}
 
-      {/* TAB 4: Evaluación Económica Completa (Anexo A y B) */}
       {activeTab === 'economics' && (
         <div className={styles.sectionStack}>
           <section className={styles.econCompareGrid} aria-label="Comparación de escenarios anuales (Tabla 2.8)">
@@ -750,7 +741,6 @@ export function OwnerDashboardPage() {
         </div>
       )}
 
-      {/* TAB 5: Alta y Configuración Inicial de Cancha (HU-11) */}
       {activeTab === 'courts' && (
         <div className={styles.sectionStack}>
           <section className={styles.panel}>
@@ -928,7 +918,6 @@ export function OwnerDashboardPage() {
         </div>
       )}
 
-      {/* TAB 6: Pruebas, Validación de Prototipo y Gobierno TI (Cap. 4, 5 y 6) */}
       {activeTab === 'qa' && (
         <div className={styles.sectionStack}>
           <section className={styles.panel}>
@@ -1089,7 +1078,6 @@ export function OwnerDashboardPage() {
         </div>
       )}
 
-      {/* TAB 4: Alertas IoT, SLA e Incidencias */}
       {activeTab === 'alerts' && (
         <div className={styles.sectionStack}>
           <section className={styles.slaGrid}>

@@ -1,5 +1,4 @@
 :root {
-  /* Dark-Mode Arquitectónico / Industrial Deportivo */
   --bg-base: #090a0f;
   --bg-surface: #11131a;
   --bg-surface-elevated: #161922;
@@ -9,7 +8,6 @@
   --border-strong: #2b3145;
   --border-grid: rgba(255, 255, 255, 0.04);
 
-  /* Acento único: Verde Lima Eléctrico */
   --accent: #a3e635;
   --accent-hover: #84cc16;
   --accent-ink: #090a0f;

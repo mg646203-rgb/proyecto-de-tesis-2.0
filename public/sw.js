@@ -1,5 +1,5 @@
-const CACHE_NAME = 'cancha-smart-pwa-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'cancha-smart-pwa-v2';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -32,7 +32,7 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() =>
-        caches.match(event.request).then((cached) => cached || caches.match('/index.html'))
+        caches.match(event.request).then((cached) => cached || caches.match('./index.html'))
       )
   );
 });

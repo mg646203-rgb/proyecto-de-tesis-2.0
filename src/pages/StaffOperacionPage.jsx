@@ -108,7 +108,6 @@ export function StaffOperacionPage() {
       }
     >
       <div className={styles.grid}>
-        {/* Columna izquierda: Modo de respaldo manual y lista local ESP32 */}
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
@@ -209,7 +208,6 @@ export function StaffOperacionPage() {
           </div>
         </section>
 
-        {/* Columna derecha: Registro de incidencias (UC11 / HU-05) */}
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
