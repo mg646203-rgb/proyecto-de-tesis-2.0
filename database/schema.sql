@@ -129,6 +129,11 @@ CREATE TABLE IF NOT EXISTS evento_acceso (
   fecha_hora              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Modo sin conexión: origen de cada evento y clave para no duplicar al sincronizar.
+ALTER TABLE evento_acceso ADD COLUMN IF NOT EXISTS origen VARCHAR(10) NOT NULL DEFAULT 'online';
+ALTER TABLE evento_acceso ADD COLUMN IF NOT EXISTS id_offline VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_evento_offline ON evento_acceso (id_offline) WHERE id_offline IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS incidencia (
   id_incidencia  SERIAL PRIMARY KEY,
   id_cancha      INTEGER      NOT NULL REFERENCES cancha(id_cancha) ON DELETE CASCADE,

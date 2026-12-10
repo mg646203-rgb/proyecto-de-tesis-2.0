@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { query, withTransaction } from './db.js';
 import { broadcast } from './events.js';
 import { sendCommand } from './mqttBridge.js';
-import { parseQrToken } from './security.js';
+import { parseQrToken, signQrToken } from './security.js';
 import { addDaysIso, fromMinutes, localDateTime, nowMinutes, todayIso, toMinutes } from './time.js';
 
 export class HttpError extends Error {
@@ -368,6 +368,100 @@ export async function validarAcceso(token, user) {
 }
 
 // ---------------------------------------------------------------------------
+// Modo sin conexión (caída de internet en el recinto)
+// 1) Mientras hay conexión, el lector descarga la lista de reservas pagadas de
+//    hoy y mañana. La lista NO trae los QR: trae su huella SHA-256, así una
+//    tablet perdida no entrega tickets válidos.
+// 2) Sin conexión, el lector calcula la huella del QR leído, la busca en la
+//    lista y revisa el horario con el reloj del equipo. Guarda cada lectura.
+// 3) Al volver la conexión, envía las lecturas y el servidor las registra
+//    (origen 'offline'), sin duplicar, y corrige el estado de las reservas.
+// ---------------------------------------------------------------------------
+const sha256 = (txt) => crypto.createHash('sha256').update(txt).digest('hex');
+
+export async function listaOffline() {
+  const cancha = await getCancha();
+  const hoy = todayIso();
+  const manana = addDaysIso(hoy, 1);
+  const { rows } = await query(
+    `SELECT codigo, fecha, hora_inicio, hora_fin, estado FROM reserva
+     WHERE id_cancha = $1 AND fecha IN ($2, $3) AND estado IN ('confirmada', 'en_curso')
+     ORDER BY fecha, hora_inicio`,
+    [cancha.id, hoy, manana]
+  );
+  return {
+    version: 1,
+    generadaEn: new Date().toISOString(),
+    validaHasta: manana,
+    toleranciaIngresoMin: cancha.tarifa.toleranciaIngresoMin,
+    cancha: cancha.nombre,
+    entradas: rows.map((r) => ({
+      huella: sha256(signQrToken(r.codigo)),
+      codigo: r.codigo,
+      fecha: r.fecha,
+      horaInicio: r.hora_inicio.slice(0, 5),
+      horaFin: r.hora_fin.slice(0, 5),
+      yaIngreso: r.estado === 'en_curso',
+    })),
+  };
+}
+
+const MOTIVOS_OFFLINE = new Set(['ingreso', 'reingreso', 'no_en_lista', 'qr_invalido', 'anticipado', 'vencido', 'otra_fecha']);
+
+export async function sincronizarOffline(eventos, user) {
+  if (!Array.isArray(eventos)) throw new HttpError(400, 'Se esperaba una lista de eventos.');
+  if (eventos.length > 500) throw new HttpError(400, 'Máximo 500 eventos por envío.');
+  const cancha = await getCancha();
+  let registrados = 0;
+  let duplicados = 0;
+  let corregidos = 0;
+  for (const ev of eventos) {
+    const id = String(ev?.id || '').slice(0, 64);
+    const fechaHora = new Date(ev?.fechaHora);
+    if (!id || Number.isNaN(fechaHora.getTime())) continue;
+    // El servidor vuelve a revisar la firma: un ingreso "autorizado" con un QR
+    // falso queda registrado como rechazado e inconsistente.
+    const parsed = parseQrToken(ev.token);
+    let resultado = ev.autorizado ? 'autorizado' : 'rechazado';
+    let motivo = MOTIVOS_OFFLINE.has(ev.motivo) ? ev.motivo : 'no_en_lista';
+    let reserva = null;
+    if (parsed) {
+      const { rows } = await query(`SELECT * FROM reserva WHERE codigo = $1`, [parsed.codigo]);
+      reserva = rows[0] || null;
+    }
+    // Un ingreso autorizado debe corresponder al día de la reserva.
+    if (resultado === 'autorizado' && (!parsed || !reserva || reserva.fecha !== todayIso(fechaHora))) {
+      resultado = 'rechazado';
+      motivo = 'offline_inconsistente';
+    }
+    const ins = await query(
+      `INSERT INTO evento_acceso (id_cancha, id_reserva, resultado, motivo, latencia_validacion_ms, fecha_hora, origen, id_offline)
+       VALUES ($1, $2, $3, $4, $5, $6, 'offline', $7)
+       ON CONFLICT (id_offline) WHERE id_offline IS NOT NULL DO NOTHING
+       RETURNING id_evento`,
+      [cancha.id, reserva?.id_reserva ?? null, resultado, motivo, Number.isFinite(ev.latenciaMs) ? Math.round(ev.latenciaMs) : null, fechaHora, id]
+    );
+    if (!ins.rowCount) { duplicados += 1; continue; }
+    registrados += 1;
+    if (resultado === 'autorizado' && reserva) {
+      // El grupo sí entró: la reserva no puede quedar como "no asistió".
+      const terminada = new Date() >= localDateTime(reserva.fecha, reserva.hora_fin);
+      const upd = await query(
+        `UPDATE reserva SET estado = $2, ingreso_en = COALESCE(ingreso_en, $3)
+         WHERE id_reserva = $1 AND estado IN ('confirmada', 'no_asistio') RETURNING codigo, estado`,
+        [reserva.id_reserva, terminada ? 'finalizada' : 'en_curso', fechaHora]
+      );
+      if (upd.rowCount) {
+        corregidos += 1;
+        broadcast('reserva', { codigo: upd.rows[0].codigo, estado: upd.rows[0].estado });
+      }
+    }
+  }
+  if (registrados) broadcast('acceso', { sincronizacion: true, registrados, usuario: user?.email }, { onlyStaff: true });
+  return { recibidos: eventos.length, registrados, duplicados, reservasCorregidas: corregidos };
+}
+
+// ---------------------------------------------------------------------------
 // Control manual del dueño / funcionario (respaldo)
 // ---------------------------------------------------------------------------
 const ACCIONES_MANUALES = {
@@ -391,7 +485,7 @@ export async function comandoManual(user, accion) {
 export async function getEventos(limite = 40) {
   const lim = Math.min(Number(limite) || 40, 200);
   const { rows: accesos } = await query(
-    `SELECT e.fecha_hora, e.resultado, e.motivo, e.latencia_validacion_ms, r.codigo
+    `SELECT e.fecha_hora, e.resultado, e.motivo, e.latencia_validacion_ms, e.origen, r.codigo
      FROM evento_acceso e LEFT JOIN reserva r ON r.id_reserva = e.id_reserva
      ORDER BY e.fecha_hora DESC LIMIT $1`,
     [lim]

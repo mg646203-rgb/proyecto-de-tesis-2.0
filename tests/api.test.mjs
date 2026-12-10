@@ -156,3 +156,62 @@ test('CP-03 · QR válido en su horario: abre la puerta y enciende luces por MQT
   const reingreso = await call('POST', '/acceso/validar', { token: qr.data.token }, staffToken);
   assert.equal(reingreso.data.motivo, 'reingreso');
 });
+
+// ---------------------------------------------------------------------------
+// Modo sin conexión
+// ---------------------------------------------------------------------------
+import crypto from 'node:crypto';
+const huella = (tk) => crypto.createHash('sha256').update(tk).digest('hex');
+
+test('Offline · la lista descargable trae huellas, no los QR, y el jugador no puede pedirla', async () => {
+  const manana = isoDay(1);
+  const libre = (await call('GET', `/disponibilidad?fecha=${manana}`, null, playerToken)).data.bloques.find((b) => b.estado === 'libre');
+  const r = await call('POST', '/reservas', { fecha: manana, horaInicio: libre.horaInicio }, playerToken);
+  await call('POST', `/reservas/${r.data.codigo}/pago`, { resultado: 'aprobado' }, playerToken);
+  const qr = (await call('GET', `/reservas/${r.data.codigo}/qr`, null, playerToken)).data.token;
+  assert.equal((await call('GET', '/acceso/lista-offline', null, playerToken)).status, 403);
+  const lista = await call('GET', '/acceso/lista-offline', null, staffToken);
+  assert.equal(lista.status, 200);
+  const entrada = lista.data.entradas.find((e) => e.codigo === r.data.codigo);
+  assert.ok(entrada, 'La reserva pagada de mañana debe estar en la lista');
+  assert.equal(entrada.huella, huella(qr));
+  assert.ok(!JSON.stringify(lista.data).includes(qr), 'La lista no debe contener el QR');
+  results.push(`Offline: lista con ${lista.data.entradas.length} reservas pagadas (solo huellas SHA-256)`);
+  await call('POST', `/reservas/${r.data.codigo}/cancelar`, null, playerToken);
+});
+
+test('Offline · al sincronizar se registran las lecturas sin duplicar y se corrige "no asistió"', async () => {
+  // Busca un horario libre hoy y mañana a la misma hora; la reserva se mueve a hoy
+  // y se marca "no asistió", como haría el servidor si el recinto quedó sin internet.
+  const hoy = isoDay(0);
+  const manana = isoDay(1);
+  const dHoy = (await call('GET', `/disponibilidad?fecha=${hoy}`, null, playerToken)).data.bloques;
+  const dMan = (await call('GET', `/disponibilidad?fecha=${manana}`, null, playerToken)).data.bloques;
+  const libre = dMan.find((b) => b.estado === 'libre' && dHoy.some((h) => h.horaInicio === b.horaInicio && h.estado !== 'ocupado' && h.estado !== 'bloqueado'));
+  assert.ok(libre, 'No hay un horario libre para la prueba');
+  const r = await call('POST', '/reservas', { fecha: manana, horaInicio: libre.horaInicio }, playerToken);
+  await call('POST', `/reservas/${r.data.codigo}/pago`, { resultado: 'aprobado' }, playerToken);
+  const qr = (await call('GET', `/reservas/${r.data.codigo}/qr`, null, playerToken)).data.token;
+  await db.query(`UPDATE reserva SET fecha = $2, estado = 'no_asistio' WHERE codigo = $1`, [r.data.codigo, hoy]);
+
+  const id1 = `test-${Date.now()}-a`;
+  const id2 = `test-${Date.now()}-b`;
+  const eventos = [
+    { id: id1, token: qr, autorizado: true, motivo: 'ingreso', fechaHora: new Date().toISOString(), latenciaMs: 3 },
+    { id: id2, token: 'CS1.CS-261210-ABCDEF.AAAAAAAAAAAAAAAAAAAAAA', autorizado: true, motivo: 'ingreso', fechaHora: new Date().toISOString(), latenciaMs: 2 },
+  ];
+  const s1 = await call('POST', '/acceso/sincronizar', { eventos }, staffToken);
+  assert.equal(s1.status, 200);
+  assert.equal(s1.data.registrados, 2);
+  assert.equal(s1.data.reservasCorregidas, 1);
+  const s2 = await call('POST', '/acceso/sincronizar', { eventos }, staffToken);
+  assert.equal(s2.data.registrados, 0);
+  assert.equal(s2.data.duplicados, 2);
+
+  const { rows: evs } = await db.query(`SELECT id_offline, resultado, motivo, origen FROM evento_acceso WHERE id_offline IN ($1, $2) ORDER BY id_offline`, [id1, id2]);
+  assert.deepEqual(evs.map((e) => [e.resultado, e.motivo, e.origen]), [['autorizado', 'ingreso', 'offline'], ['rechazado', 'offline_inconsistente', 'offline']]);
+  const { rows: res } = await db.query(`SELECT estado FROM reserva WHERE codigo = $1`, [r.data.codigo]);
+  assert.ok(['en_curso', 'finalizada'].includes(res[0].estado), `estado inesperado ${res[0].estado}`);
+  results.push(`Offline: 2 lecturas sincronizadas (1 válida, 1 QR falso detectado), reenvío sin duplicados, reserva corregida a "${res[0].estado}"`);
+  await db.query(`UPDATE reserva SET estado = 'cancelada' WHERE codigo = $1`, [r.data.codigo]);
+});

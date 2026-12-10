@@ -15,6 +15,8 @@ const MOTIVO_TXT = {
   anticipado: 'Antes de horario',
   vencido: 'Fuera de horario',
   otra_fecha: 'Otro día',
+  no_en_lista: 'No figura en lista offline',
+  offline_inconsistente: 'Offline inconsistente',
 };
 
 // Operación diaria del recinto: estado de los dispositivos, control manual de
@@ -37,7 +39,7 @@ export function StaffOperacionPage() {
       setReservas(r);
       // Historial inicial desde la base de datos
       const hist = [
-        ...ev.accesos.map((a) => ({ t: a.fecha_hora, text: `ACCESO ${a.resultado === 'autorizado' ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo} · ${a.latencia_validacion_ms ?? '?'} ms` })),
+        ...ev.accesos.map((a) => ({ t: a.fecha_hora, text: `ACCESO ${a.resultado === 'autorizado' ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo}${a.origen === 'offline' ? ' · SIN CONEXIÓN' : ''} · ${a.latencia_validacion_ms ?? '?'} ms` })),
         ...ev.comandos.map((c) => ({ t: c.enviado_en, text: `MQTT ${c.topico} ${c.accion} (${c.origen}) · ${c.ack_dispositivo ? `ack ${c.ack_dispositivo} ${c.latencia_ms} ms` : 'sin ack'}` })),
       ].sort((a, b) => new Date(b.t) - new Date(a.t));
       setLog(hist.slice(0, 80));
@@ -54,6 +56,11 @@ export function StaffOperacionPage() {
     poll: () => cargar(),
     dispositivo: (d) => setDispositivos((prev) => ({ ...prev, [d.codigo]: d })),
     acceso: (a) => {
+      if (a.sincronizacion) {
+        addLog(`SINCRONIZACIÓN: ${a.registrados} lecturas hechas sin conexión llegaron al servidor`);
+        cargar();
+        return;
+      }
       addLog(`ACCESO ${a.autorizado ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo} · ${a.latenciaValidacionMs} ms`);
       reservasApi.porFecha(todayIso()).then(setReservas).catch(() => {});
     },

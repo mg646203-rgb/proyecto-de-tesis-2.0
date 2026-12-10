@@ -11,7 +11,7 @@ import { todayIso } from './time.js';
 const { HttpError } = R;
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '50kb' }));
+app.use(express.json({ limit: '256kb' }));
 
 // CORS: la web (Vite, puerto 5173) llama a la API (puerto 4000).
 app.use((req, res, next) => {
@@ -152,6 +152,12 @@ app.get('/api/v1/reservas/:codigo/qr', auth('player'), wrap(async (req, res) => 
 // ------------------------------- Acceso e IoT -------------------------------
 app.post('/api/v1/acceso/validar', auth('owner', 'staff'), wrap(async (req, res) => {
   res.json(await R.validarAcceso(req.body.token, req.user));
+}));
+app.get('/api/v1/acceso/lista-offline', auth('owner', 'staff'), wrap(async (req, res) => {
+  res.json(await R.listaOffline());
+}));
+app.post('/api/v1/acceso/sincronizar', auth('owner', 'staff'), wrap(async (req, res) => {
+  res.json(await R.sincronizarOffline(req.body?.eventos, req.user));
 }));
 app.post('/api/v1/dispositivos/comando', auth('owner', 'staff'), wrap(async (req, res) => {
   res.json(await R.comandoManual(req.user, req.body.accion));

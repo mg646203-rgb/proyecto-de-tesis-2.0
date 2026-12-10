@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { Camera, CameraOff, CheckCircle2, ImageUp, ScanLine, XCircle } from 'lucide-react';
+import { Camera, CameraOff, CheckCircle2, CloudDownload, ImageUp, RefreshCw, ScanLine, WifiOff, XCircle } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { accesoApi, formatHora } from '../services/api';
+import { descargarLista, getEstadoOffline, sincronizar, validarOffline } from '../services/offline';
 import ui from './ui.module.css';
 
 // Lector de QR del acceso: usa la cámara del celular, tablet o notebook
@@ -54,27 +55,94 @@ export function LectorQrPage() {
   const [resultado, setResultado] = useState(null);
   const [historial, setHistorial] = useState([]);
   const [error, setError] = useState('');
+  const [simularCorte, setSimularCorte] = useState(false);
+  const simularRef = useRef(false);
+  const [offline, setOffline] = useState(getEstadoOffline());
+  const [avisoOffline, setAvisoOffline] = useState('');
+  const refrescarOffline = useCallback(() => setOffline(getEstadoOffline()), []);
   // Sin https (p. ej. celular en la red local) el navegador no permite video en vivo:
   // en ese caso se usa solo la foto del QR.
   const videoDisponible = typeof window !== 'undefined' && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
+
+  const mostrar = (res, total) => {
+    const entry = { ...res, totalMs: total, hora: new Date().toISOString() };
+    setResultado(entry);
+    setHistorial((h) => [entry, ...h].slice(0, 12));
+  };
 
   const validar = useCallback(async (token) => {
     if (busyRef.current) return;
     busyRef.current = true;
     const t0 = performance.now();
     try {
-      const res = await accesoApi.validar(token.trim());
-      const total = Math.round(performance.now() - t0);
-      const entry = { ...res, totalMs: total, hora: new Date().toISOString() };
-      setResultado(entry);
-      setHistorial((h) => [entry, ...h].slice(0, 12));
-      setError('');
-    } catch (e) {
-      setError(e.message);
+      // Sin internet (o corte simulado para la demostración) se valida con la lista local.
+      if (simularRef.current || navigator.onLine === false) {
+        mostrar(await validarOffline(token), Math.round(performance.now() - t0));
+        refrescarOffline();
+        setError('');
+        return;
+      }
+      try {
+        const res = await accesoApi.validar(token.trim());
+        mostrar(res, Math.round(performance.now() - t0));
+        setError('');
+      } catch (e) {
+        if (e.code === 'NETWORK' || e.status >= 502) {
+          mostrar(await validarOffline(token), Math.round(performance.now() - t0));
+          refrescarOffline();
+          setError('');
+        } else {
+          setError(e.message);
+        }
+      }
     } finally {
       busyRef.current = false;
     }
-  }, []);
+  }, [refrescarOffline]);
+
+  const actualizarLista = useCallback(async (silencioso = false) => {
+    if (simularRef.current) return;
+    try {
+      const lista = await descargarLista();
+      if (!silencioso) setAvisoOffline(`Lista actualizada: ${lista.entradas.length} reservas pagadas de hoy y mañana.`);
+    } catch (e) {
+      if (!silencioso) setAvisoOffline(`No se pudo descargar la lista: ${e.message}`);
+    }
+    refrescarOffline();
+  }, [refrescarOffline]);
+
+  const enviarPendientes = useCallback(async (silencioso = false) => {
+    if (simularRef.current || !getEstadoOffline().pendientes) return;
+    try {
+      const r = await sincronizar();
+      setAvisoOffline(`Sincronizado: ${r.registrados} lecturas registradas en el servidor${r.duplicados ? `, ${r.duplicados} ya estaban` : ''}${r.reservasCorregidas ? `, ${r.reservasCorregidas} reservas actualizadas` : ''}.`);
+      await actualizarLista(true);
+    } catch (e) {
+      if (!silencioso) setAvisoOffline(`No se pudo sincronizar: ${e.message}`);
+    }
+    refrescarOffline();
+  }, [actualizarLista, refrescarOffline]);
+
+  // Con conexión: descarga la lista al abrir y cada 5 minutos, y envía lo pendiente cada 15 s.
+  useEffect(() => {
+    actualizarLista(true);
+    enviarPendientes(true);
+    const lista = setInterval(() => actualizarLista(true), 5 * 60 * 1000);
+    const cola = setInterval(() => enviarPendientes(true), 15000);
+    const alVolver = () => enviarPendientes(true);
+    window.addEventListener('online', alVolver);
+    return () => {
+      clearInterval(lista);
+      clearInterval(cola);
+      window.removeEventListener('online', alVolver);
+    };
+  }, [actualizarLista, enviarPendientes]);
+
+  const cambiarSimulacion = (valor) => {
+    simularRef.current = valor;
+    setSimularCorte(valor);
+    if (!valor) setTimeout(() => enviarPendientes(false), 0);
+  };
 
   const detener = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -221,6 +289,7 @@ export function LectorQrPage() {
             {resultado && (
               <>
                 {resultado.autorizado ? <CheckCircle2 size={44} color="var(--accent)" /> : <XCircle size={44} color="var(--danger)" />}
+                {resultado.offline && <p className={ui.mono}>MODO SIN CONEXIÓN</p>}
                 <p className={ui.big}>{resultado.autorizado ? 'ACCESO AUTORIZADO' : 'ACCESO DENEGADO'}</p>
                 <p className={ui.cardSub}>{resultado.mensaje}</p>
                 {resultado.codigo && (
@@ -228,7 +297,13 @@ export function LectorQrPage() {
                     {resultado.codigo} · {resultado.horaInicio}–{resultado.horaFin}
                   </p>
                 )}
-                {resultado.autorizado && (
+                {resultado.autorizado && resultado.offline && (
+                  <p className={ui.cardSub}>
+                    Sin conexión con el servidor no se pueden enviar órdenes MQTT: abra la puerta con el pulsador manual del acceso y
+                    encienda las luces desde el tablero. La lectura quedó guardada y se enviará al servidor al volver internet.
+                  </p>
+                )}
+                {resultado.autorizado && !resultado.offline && (
                   <p className={ui.cardSub}>
                     Puerta: {resultado.puerta.ok ? `confirmada por ${resultado.puerta.dispositivo} en ${resultado.puerta.latenciaMs} ms` : `⚠ ${resultado.puerta.error}`}
                     <br />
@@ -241,12 +316,38 @@ export function LectorQrPage() {
           </section>
 
           <section className={ui.card}>
+            <div className={ui.between} style={{ marginBottom: 8 }}>
+              <h2 className={ui.cardTitle}><WifiOff size={16} /> Modo sin conexión</h2>
+              {simularCorte && <span className={ui.mono}>CORTE SIMULADO</span>}
+            </div>
+            {avisoOffline && <p className={ui.cardSub}>{avisoOffline}</p>}
+            <p className={ui.cardSub}>
+              {offline.hayLista
+                ? `Lista local: ${offline.entradas} reservas pagadas (descargada ${formatHora(offline.generadaEn)})${offline.vencida ? ' · VENCIDA, actualícela' : ''}.`
+                : 'Aún no hay lista descargada. Se descarga sola mientras haya internet.'}
+              <br />
+              Lecturas pendientes de enviar al servidor: {offline.pendientes}
+            </p>
+            <div className={ui.row} style={{ flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" className={ui.btn} onClick={() => actualizarLista(false)} disabled={simularCorte}>
+                <CloudDownload size={15} /> Actualizar lista
+              </button>
+              <button type="button" className={ui.btn} onClick={() => enviarPendientes(false)} disabled={simularCorte || !offline.pendientes}>
+                <RefreshCw size={15} /> Sincronizar ahora
+              </button>
+              <label className={ui.btn}>
+                <input type="checkbox" checked={simularCorte} onChange={(e) => cambiarSimulacion(e.target.checked)} /> Simular corte de internet
+              </label>
+            </div>
+          </section>
+
+          <section className={ui.card}>
             <h2 className={ui.cardTitle}>Últimas lecturas</h2>
             {historial.length === 0 && <p className={ui.cardSub}>Sin lecturas en esta sesión.</p>}
             <div className={ui.log}>
               {historial.map((h, i) => (
                 <div key={i}>
-                  {formatHora(h.hora)} · {h.autorizado ? '✔' : '✖'} {h.codigo || '—'} · {h.motivo} · {h.totalMs} ms
+                  {formatHora(h.hora)} · {h.autorizado ? '✔' : '✖'} {h.codigo || '—'} · {h.motivo}{h.offline ? ' · offline' : ''} · {h.totalMs} ms
                 </div>
               ))}
             </div>

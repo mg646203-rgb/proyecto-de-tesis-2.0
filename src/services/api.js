@@ -143,6 +143,8 @@ export const reservasApi = {
 
 export const accesoApi = {
   validar: (token) => request('POST', '/acceso/validar', { token }),
+  listaOffline: () => request('GET', '/acceso/lista-offline'),
+  sincronizar: (eventos) => request('POST', '/acceso/sincronizar', { eventos }),
 };
 
 export const iotApi = {

@@ -58,23 +58,24 @@ export function createScene(host) {
   circle.position.y = 0.02;
   scene.add(circle);
 
-  // Arcos
-  function goal(z) {
+  // Arcos: en los extremos de la cancha (líneas de fondo en x = ±15,9),
+  // centrados en el ancho y con la red hacia afuera.
+  function goal(x) {
     const g = new THREE.Group();
     const frame = mat(0xf0f4ed, 0.45, 0.2);
-    box(0.13, 2.1, 0.13, frame, -1.5, 1.05, z, g);
-    box(0.13, 2.1, 0.13, frame, 1.5, 1.05, z, g);
-    box(3.1, 0.13, 0.13, frame, 0, 2.1, z, g);
+    box(0.13, 2.1, 0.13, frame, x, 1.05, -1.5, g);
+    box(0.13, 2.1, 0.13, frame, x, 1.05, 1.5, g);
+    box(0.13, 0.13, 3.1, frame, x, 2.1, 0, g);
     const net = new THREE.Mesh(
-      new THREE.BoxGeometry(3, 2, 0.8),
+      new THREE.BoxGeometry(0.8, 2, 3),
       new THREE.MeshBasicMaterial({ color: 0xd5e1df, wireframe: true, transparent: true, opacity: 0.28 })
     );
-    net.position.set(0, 1, z + Math.sign(z) * 0.35);
+    net.position.set(x + Math.sign(x) * 0.4, 1, 0);
     g.add(net);
     scene.add(g);
   }
-  goal(-9.65);
-  goal(9.65);
+  goal(-15.85);
+  goal(15.85);
 
   // Cerco perimetral con vano de acceso (x = -17, z entre 7 y 10.2)
   const GATE_Z0 = 7;
