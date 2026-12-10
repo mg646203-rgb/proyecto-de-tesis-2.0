@@ -1,293 +1,160 @@
-import { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  KeyRound,
-  Lightbulb,
-  RefreshCw,
-  ShieldAlert,
-  Wifi,
-  WifiOff,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { DoorClosed, DoorOpen, Lightbulb, LightbulbOff, RefreshCw } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
-import { useReservas } from '../context/ReservasContext';
-import { bookingsApi } from '../services/api';
-import styles from './StaffOperacionPage.module.css';
+import { useLiveStream } from '../hooks/useLiveStream';
+import { ESTADO_RESERVA, formatClp, formatHora, iotApi, reservasApi, todayIso } from '../services/api';
+import ui from './ui.module.css';
 
+const MOTIVO_TXT = {
+  ingreso: 'Ingreso',
+  reingreso: 'Reingreso',
+  qr_invalido: 'QR inválido',
+  no_existe: 'Reserva inexistente',
+  no_pagada: 'No pagada',
+  cancelada: 'Cancelada',
+  anticipado: 'Antes de horario',
+  vencido: 'Fuera de horario',
+  otra_fecha: 'Otro día',
+};
+
+// Operación diaria del recinto: estado de los dispositivos, control manual de
+// respaldo, reservas del día y registro de eventos en vivo.
 export function StaffOperacionPage() {
-  const {
-    hardwareSnapshot,
-    incidents,
-    changeNetworkMode,
-    refreshLocalQrSync,
-    reportIncident,
-  } = useReservas();
+  const [mqtt, setMqtt] = useState(null);
+  const [dispositivos, setDispositivos] = useState({});
+  const [reservas, setReservas] = useState([]);
+  const [log, setLog] = useState([]);
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState('');
 
-  const [manualLockOpen, setManualLockOpen] = useState(false);
-  const [manualLightsOn, setManualLightsOn] = useState(false);
-  const [lookupCode, setLookupCode] = useState('');
-  const [lookupResult, setLookupResult] = useState(null);
+  const addLog = (text) => setLog((l) => [{ t: new Date().toISOString(), text }, ...l].slice(0, 80));
 
-  const [incForm, setIncForm] = useState({
-    severity: 'Alta',
-    title: '',
-    description: '',
-  });
-  const [incError, setIncError] = useState('');
-  const [incSuccess, setIncSuccess] = useState('');
-
-  const localAllowlist = useMemo(() => bookingsApi.getLocalQrAllowlist(), [hardwareSnapshot]);
-
-  const handleVerifyLocalCode = (e) => {
-    e.preventDefault();
-    const clean = lookupCode.trim().toUpperCase();
-    if (!clean) {
-      setLookupResult({ valid: false, message: 'Ingresa un código de reserva o token QR.' });
-      return;
-    }
-    const found = localAllowlist.find((item) => item.bookingCode.toUpperCase() === clean);
-    if (found) {
-      setManualLockOpen(true);
-      setManualLightsOn(true);
-      setLookupResult({
-        valid: true,
-        message: `Código ${found.bookingCode} válido en lista local (${found.venueName} · ${found.slotLabel}). Acceso e iluminación activados en respaldo.`,
-      });
-    } else {
-      setLookupResult({
-        valid: false,
-        message: `CP-03: Código "${clean}" no encontrado en la lista local vigente del ESP32. Acceso denegado.`,
-      });
-    }
-  };
-
-  const handleSubmitIncident = (e) => {
-    e.preventDefault();
-    setIncError('');
-    setIncSuccess('');
+  const cargar = useCallback(async () => {
     try {
-      const created = reportIncident(incForm);
-      setIncForm({ severity: 'Alta', title: '', description: '' });
-      setIncSuccess(
-        `Incidencia ${created.id} (${created.severity}) registrada. Alerta enviada al panel del Dueño X (UC12).`
-      );
-    } catch (err) {
-      setIncError(err.message || 'No se pudo registrar la incidencia.');
+      const [d, r, ev] = await Promise.all([iotApi.dispositivos(), reservasApi.porFecha(todayIso()), iotApi.eventos(25)]);
+      setMqtt(d.mqtt);
+      setDispositivos(Object.fromEntries(d.dispositivos.map((x) => [x.codigo, x])));
+      setReservas(r);
+      // Historial inicial desde la base de datos
+      const hist = [
+        ...ev.accesos.map((a) => ({ t: a.fecha_hora, text: `ACCESO ${a.resultado === 'autorizado' ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo} · ${a.latencia_validacion_ms ?? '?'} ms` })),
+        ...ev.comandos.map((c) => ({ t: c.enviado_en, text: `MQTT ${c.topico} ${c.accion} (${c.origen}) · ${c.ack_dispositivo ? `ack ${c.ack_dispositivo} ${c.latencia_ms} ms` : 'sin ack'}` })),
+      ].sort((a, b) => new Date(b.t) - new Date(a.t));
+      setLog(hist.slice(0, 80));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  useLiveStream({
+    dispositivo: (d) => setDispositivos((prev) => ({ ...prev, [d.codigo]: d })),
+    acceso: (a) => {
+      addLog(`ACCESO ${a.autorizado ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo} · ${a.latenciaValidacionMs} ms`);
+      reservasApi.porFecha(todayIso()).then(setReservas).catch(() => {});
+    },
+    comando: (c) => addLog(`ACK ${c.accion} confirmado por ${c.dispositivo} en ${c.latenciaMs} ms`),
+    reserva: () => reservasApi.porFecha(todayIso()).then(setReservas).catch(() => {}),
+  });
+
+  const comando = async (accion) => {
+    setEnviando(accion);
+    setError('');
+    try {
+      const r = await iotApi.comando(accion);
+      if (!r.ok) setError(`La orden se publicó pero ningún dispositivo la confirmó (${r.error}).`);
+      addLog(`MANUAL ${accion} · ${r.ok ? `confirmado por ${r.dispositivo} en ${r.latenciaMs} ms` : 'sin confirmación'}`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEnviando('');
     }
   };
+
+  const lista = Object.values(dispositivos);
 
   return (
-    <AppShell
-      title="Operación en Predio y Modo de Respaldo"
-      subtitle="Control manual ante cortes de red (UC10 / HU-13), lista local de QR sincronizada cada 15 min y registro de incidencias (UC11 / HU-05)."
-      actions={
-        <div className={styles.netActions}>
-          <span
-            className={`${styles.netBadge} ${
-              hardwareSnapshot.networkMode === 'offline' ? styles.netOffline : styles.netOnline
-            }`}
-          >
-            {hardwareSnapshot.networkMode === 'offline' ? (
-              <WifiOff size={14} />
-            ) : (
-              <Wifi size={14} />
-            )}
-            <span>
-              Enlace: {hardwareSnapshot.networkMode.toUpperCase()}
-            </span>
-          </span>
-          <button
-            type="button"
-            className={styles.syncBtn}
-            onClick={refreshLocalQrSync}
-          >
-            <RefreshCw size={13} />
-            <span>Sincronizar lista local</span>
-          </button>
-        </div>
-      }
-    >
-      <div className={styles.grid}>
-        <section className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <span className={styles.kicker}>UC10 / HU-13 / CP-05 · MODO DE RESPALDO</span>
-              <h2>Control Manual y Lista Local ESP32</h2>
-            </div>
-            <div className={styles.modeToggle}>
-              {['wifi', '4g', 'offline'].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`${styles.modeBtn} ${
-                    hardwareSnapshot.networkMode === m ? styles.modeBtnActive : ''
-                  }`}
-                  onClick={() => changeNetworkMode(m)}
-                >
-                  {m === 'wifi' ? 'Wi-Fi' : m === '4g' ? '4G' : 'Offline'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.manualControls}>
-            <button
-              type="button"
-              className={`${styles.actBtn} ${manualLockOpen ? styles.actBtnOn : ''}`}
-              onClick={() => setManualLockOpen((prev) => !prev)}
-            >
-              <KeyRound size={16} />
-              <span>
-                {manualLockOpen ? 'Cerradura 12V: ABIERTA (Manual)' : 'Abrir acceso manual (Llave/Respaldo)'}
+    <AppShell title="Operación del recinto" subtitle="Estado de los dispositivos, control manual de respaldo y reservas de hoy.">
+      {error && <div className={ui.alertError}>{error}</div>}
+      <div className={ui.grid2}>
+        <div className={ui.stack}>
+          <section className={ui.card}>
+            <div className={ui.between}>
+              <h2 className={ui.cardTitle}>Dispositivos</h2>
+              <span className={`${ui.badge} ${mqtt?.connected ? ui.ok : ui.danger}`}>
+                API ↔ broker MQTT: {mqtt?.connected ? 'conectado' : 'desconectado'}
               </span>
-            </button>
-            <button
-              type="button"
-              className={`${styles.actBtn} ${manualLightsOn ? styles.actBtnOn : ''}`}
-              onClick={() => setManualLightsOn((prev) => !prev)}
-            >
-              <Lightbulb size={16} />
-              <span>
-                {manualLightsOn ? 'Contactor 25A: LUCES ENCENDIDAS' : 'Encender iluminación manual'}
-              </span>
-            </button>
-          </div>
-
-          <form className={styles.verifyForm} onSubmit={handleVerifyLocalCode}>
-            <label htmlFor="local-qr-code">Validar reserva contra lista local (sin internet)</label>
-            <div className={styles.verifyRow}>
-              <input
-                id="local-qr-code"
-                type="text"
-                placeholder="Ej. CS-261126-ABCD"
-                value={lookupCode}
-                onChange={(e) => setLookupCode(e.target.value)}
-              />
-              <button type="submit" className={styles.primaryBtn}>
-                Validar código
-              </button>
             </div>
-            {lookupResult && (
-              <div
-                className={lookupResult.valid ? styles.okBox : styles.errBox}
-                role="status"
-              >
-                {lookupResult.valid ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
-                <span>{lookupResult.message}</span>
-              </div>
-            )}
-          </form>
-
-          <div className={styles.allowlistBox}>
-            <div className={styles.allowlistHead}>
-              <span>LISTA LOCAL DE QR VIGENTES (SYNC CADA 15 MIN)</span>
-              <span>{localAllowlist.length} registros</span>
-            </div>
-            {localAllowlist.length === 0 ? (
-              <p className={styles.emptyText}>
-                No hay reservas de jugador confirmadas hoy en caché local aún. Crea una reserva
-                como Jugador para verla sincronizada aquí.
-              </p>
-            ) : (
-              <ul className={styles.allowlist}>
-                {localAllowlist.map((item) => (
-                  <li key={item.bookingCode} className={styles.allowItem}>
-                    <div>
-                      <strong>{item.bookingCode}</strong>
-                      <span>
-                        {item.userName} · {item.venueName} ({item.courtName})
-                      </span>
-                    </div>
-                    <span className={styles.slotTag}>
-                      {item.date} · {item.slotLabel}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-
-        <section className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <span className={styles.kicker}>UC11 / HU-05 · TABLA 6.4 (ITIL 4)</span>
-              <h2>Registrar Incidencia en el Predio</h2>
-            </div>
-          </div>
-
-          {incError && (
-            <div className={styles.errBox} role="alert">
-              <AlertTriangle size={15} />
-              <span>{incError}</span>
-            </div>
-          )}
-          {incSuccess && (
-            <div className={styles.okBox} role="status">
-              <CheckCircle2 size={15} />
-              <span>{incSuccess}</span>
-            </div>
-          )}
-
-          <form className={styles.incForm} onSubmit={handleSubmitIncident}>
-            <div className={styles.field}>
-              <label htmlFor="inc-sev">Severidad (Tabla 6.4)</label>
-              <select
-                id="inc-sev"
-                value={incForm.severity}
-                onChange={(e) => setIncForm((p) => ({ ...p, severity: e.target.value }))}
-              >
-                <option value="Crítica">Crítica — Sin acceso ni reservas (Resp. 30 min / Rest. 4 h)</option>
-                <option value="Alta">Alta — Falla iluminación o acceso puntual (Resp. 2 h / Rest. 8 h)</option>
-                <option value="Media">Media — Reporte o simulador con error (Resp. 1 día / Rest. 3 días)</option>
-                <option value="Baja">Baja — Error visual o mejora menor (Resp. 3 días)</option>
-              </select>
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="inc-title">Título breve</label>
-              <input
-                id="inc-title"
-                type="text"
-                placeholder="Ej. Falla luminaria torre norte o lector QR lento"
-                value={incForm.title}
-                onChange={(e) => setIncForm((p) => ({ ...p, title: e.target.value }))}
-              />
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="inc-desc">Descripción y acciones inmediatas</label>
-              <textarea
-                id="inc-desc"
-                rows={3}
-                placeholder="Detalla lo ocurrido y si se activó respaldo manual..."
-                value={incForm.description}
-                onChange={(e) => setIncForm((p) => ({ ...p, description: e.target.value }))}
-              />
-            </div>
-
-            <button type="submit" className={styles.primaryBtn}>
-              <ShieldAlert size={15} />
-              <span>Registrar y notificar al Dueño X</span>
-            </button>
-          </form>
-
-          <div className={styles.recentInc}>
-            <h3>Incidencias recientes ({incidents.length})</h3>
-            <ul className={styles.incList}>
-              {incidents.slice(0, 4).map((inc) => (
-                <li key={inc.id} className={styles.incItem}>
+            <p className={ui.cardSub}>Se actualiza en vivo con los mensajes que publica cada dispositivo.</p>
+            {lista.length === 0 && <div className={ui.empty}>Ningún dispositivo se ha conectado todavía. Abre el gemelo 3D o enciende el ESP32.</div>}
+            <div className={ui.list}>
+              {lista.map((d) => (
+                <div key={d.codigo} className={`${ui.item} ${ui.device}`}>
                   <div>
-                    <strong>
-                      [{inc.severity}] {inc.title}
-                    </strong>
-                    <span>
-                      Estado: {inc.status} · SLA resp: {inc.slaResponse}
-                    </span>
+                    <b>
+                      <span className={`${ui.dot} ${d.enLinea ? ui.dotOn : ''}`} />
+                      {d.codigo}
+                    </b>
+                    <div className={ui.cardSub} style={{ margin: 0 }}>
+                      {d.tipo === 'GEMELO_DIGITAL' ? 'Gemelo digital 3D' : 'Controlador ESP32'} · {d.enLinea ? 'en línea' : 'desconectado'}
+                    </div>
                   </div>
-                </li>
+                  <div className={ui.row}>
+                    <span className={`${ui.badge} ${d.estado?.puerta === 'abierta' ? ui.warning : ui.muted}`}>Puerta {d.estado?.puerta || '?'}</span>
+                    <span className={`${ui.badge} ${d.estado?.luces === 'on' ? ui.ok : ui.muted}`}>Luces {d.estado?.luces === 'on' ? 'encendidas' : 'apagadas'}</span>
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
+          </section>
+
+          <section className={ui.card}>
+            <h2 className={ui.cardTitle}>Control manual (respaldo)</h2>
+            <p className={ui.cardSub}>Para casos excepcionales: cliente sin QR, falla del lector o mantención. Cada orden queda registrada con el usuario.</p>
+            <div className={ui.row}>
+              <button type="button" className={ui.btn} disabled={!!enviando} onClick={() => comando('abrir')}><DoorOpen size={15} /> Abrir puerta</button>
+              <button type="button" className={ui.btn} disabled={!!enviando} onClick={() => comando('cerrar')}><DoorClosed size={15} /> Cerrar puerta</button>
+              <button type="button" className={ui.btn} disabled={!!enviando} onClick={() => comando('luces_on')}><Lightbulb size={15} /> Encender luces</button>
+              <button type="button" className={ui.btn} disabled={!!enviando} onClick={() => comando('luces_off')}><LightbulbOff size={15} /> Apagar luces</button>
+            </div>
+          </section>
+
+          <section className={ui.card}>
+            <div className={ui.between}>
+              <h2 className={ui.cardTitle}>Reservas de hoy</h2>
+              <button type="button" className={ui.btnGhost} onClick={cargar}><RefreshCw size={14} /></button>
+            </div>
+            {reservas.length === 0 ? (
+              <p className={ui.cardSub}>No hay reservas para hoy.</p>
+            ) : (
+              <table className={ui.table}>
+                <thead><tr><th>Hora</th><th>Código</th><th>Jugador</th><th>Monto</th><th>Estado</th></tr></thead>
+                <tbody>
+                  {reservas.map((r) => (
+                    <tr key={r.codigo}>
+                      <td className={ui.mono}>{r.horaInicio}–{r.horaFin}</td>
+                      <td className={ui.mono}>{r.codigo}</td>
+                      <td>{r.usuario?.nombre}</td>
+                      <td>{formatClp(r.precio)}</td>
+                      <td><span className={`${ui.badge} ${ui[ESTADO_RESERVA[r.estado].tone]}`}>{ESTADO_RESERVA[r.estado].label}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </div>
+
+        <section className={ui.card}>
+          <h2 className={ui.cardTitle}>Registro de eventos</h2>
+          <p className={ui.cardSub}>Lecturas de QR y órdenes MQTT con su confirmación (guardadas en PostgreSQL).</p>
+          <div className={ui.log} style={{ maxHeight: 640 }}>
+            {log.map((l, i) => (
+              <div key={i}>{formatHora(l.t)} · {l.text}</div>
+            ))}
           </div>
         </section>
       </div>

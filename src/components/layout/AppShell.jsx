@@ -1,22 +1,37 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Box,
   CalendarClock,
   LogOut,
-  MapPin,
   QrCode,
+  ScanLine,
   ShieldCheck,
   UserCheck,
   Wrench,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useReservas } from '../../context/ReservasContext';
-import { ROLE_LABELS } from '../../services/api';
+import { GEMELO_URL, ROLE_LABELS } from '../../services/api';
 import styles from './AppShell.module.css';
+
+const NAV = {
+  player: [
+    { to: '/reservar', label: 'Reservar', icon: CalendarClock },
+    { to: '/mi-acceso-qr', label: 'Mi ticket QR', icon: QrCode },
+  ],
+  owner: [
+    { to: '/panel-dueno', label: 'Panel del dueño', icon: BarChart3 },
+    { to: '/operacion', label: 'Operación', icon: Wrench },
+    { to: '/lector', label: 'Lector QR', icon: ScanLine },
+  ],
+  staff: [
+    { to: '/operacion', label: 'Operación', icon: Wrench },
+    { to: '/lector', label: 'Lector QR', icon: ScanLine },
+  ],
+};
 
 export function AppShell({ title, subtitle, actions, children }) {
   const { user, role, logout } = useAuth();
-  const { activeBooking } = useReservas();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -37,101 +52,21 @@ export function AppShell({ title, subtitle, actions, children }) {
           </div>
 
           <nav className={styles.nav} aria-label="Navegación principal">
-            {role === 'player' && (
-              <>
-                <NavLink
-                  to="/canchas"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <MapPin size={14} />
-                  <span>Recintos</span>
-                </NavLink>
-                <NavLink
-                  to="/reservar"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <CalendarClock size={14} />
-                  <span>Reservar</span>
-                </NavLink>
-                <NavLink
-                  to="/mi-acceso-qr"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <QrCode size={14} />
-                  <span>Pase QR e IoT</span>
-                  {activeBooking && <span className={styles.activePassDot} title="Reserva activa" />}
-                </NavLink>
-              </>
-            )}
-
-            {role === 'owner' && (
-              <>
-                <NavLink
-                  to="/panel-dueno"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <BarChart3 size={14} />
-                  <span>Panel Dueño X</span>
-                </NavLink>
-                <NavLink
-                  to="/canchas"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <MapPin size={14} />
-                  <span>Recintos</span>
-                </NavLink>
-                <NavLink
-                  to="/mi-acceso-qr"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <QrCode size={14} />
-                  <span>Consola ESP32</span>
-                </NavLink>
-                <NavLink
-                  to="/operacion"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <Wrench size={14} />
-                  <span>Respaldo e Incidencias</span>
-                </NavLink>
-              </>
-            )}
-
-            {role === 'staff' && (
-              <>
-                <NavLink
-                  to="/operacion"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <Wrench size={14} />
-                  <span>Operación y Respaldo</span>
-                </NavLink>
-                <NavLink
-                  to="/mi-acceso-qr"
-                  className={({ isActive }) =>
-                    `${styles.navLink} ${isActive ? styles.navActive : ''}`
-                  }
-                >
-                  <QrCode size={14} />
-                  <span>Consola ESP32</span>
-                </NavLink>
-              </>
+            {(NAV[role] || []).map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) => `${styles.navLink} ${isActive ? styles.navActive : ''}`}
+              >
+                <Icon size={14} />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+            {(role === 'owner' || role === 'staff') && (
+              <a className={styles.navLink} href={GEMELO_URL} target="_blank" rel="noreferrer">
+                <Box size={14} />
+                <span>Gemelo 3D</span>
+              </a>
             )}
           </nav>
 
