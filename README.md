@@ -72,6 +72,10 @@ npm run dev                                   # web en http://localhost:5173
 
 > Cambiar estas contraseñas y los secretos de `.env.example` antes de cualquier instalación real.
 
+## Desplegar en un servidor con dirección fija
+
+`bash deploy/instalar.sh [dominio]` en un servidor Linux con Docker: claves aleatorias, base de datos y broker sin puertos expuestos y https automático. Guía completa en `docs/DESPLIEGUE_SERVIDOR.md`.
+
 ## Publicar en internet gratis (para la demostración)
 
 Con el sistema encendido, en Windows: `scripts/windows/PUBLICAR_EN_INTERNET.bat`.
