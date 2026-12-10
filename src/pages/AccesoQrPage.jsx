@@ -1,95 +1,134 @@
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarPlus, QrCode, Sparkles } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { CalendarPlus, Copy } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
-import { QrPassPanel } from '../components/iot/QrPassPanel';
-import { IotTelemetryPanel } from '../components/iot/IotTelemetryPanel';
-import { useReservas } from '../context/ReservasContext';
-import styles from './AccesoQrPage.module.css';
+import { useLiveStream } from '../hooks/useLiveStream';
+import { ESTADO_RESERVA, canchaApi, formatClp, formatFecha, reservasApi } from '../services/api';
+import ui from './ui.module.css';
+
+function restarMinutos(hora, min) {
+  const [h, m] = hora.split(':').map(Number);
+  const t = h * 60 + m - min;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
 
 export function AccesoQrPage() {
-  const {
-    userBookings,
-    activeBooking,
-    activeIotState,
-    hardwareSnapshot,
-    selectActiveBooking,
-    createDemoReservation,
-    simulateQrScanEntry,
-    simulateInvalidQrScan,
-    simulateShiftEnd,
-    changeTelemetrySource,
-    changeNetworkMode,
-    triggerPhysicalPresence,
-  } = useReservas();
   const navigate = useNavigate();
+  const [vigentes, setVigentes] = useState(null);
+  const [codigo, setCodigo] = useState(null);
+  const [ticket, setTicket] = useState(null);
+  const [tolerancia, setTolerancia] = useState(15);
+  const [error, setError] = useState('');
 
-  const confirmedBookings = userBookings.filter((b) => b.status !== 'cancelled');
+  const cargar = useCallback(async () => {
+    try {
+      const [mias, cancha] = await Promise.all([reservasApi.mias(), canchaApi.get()]);
+      setTolerancia(cancha.tarifa.toleranciaIngresoMin);
+      const v = mias
+        .filter((r) => ['confirmada', 'en_curso'].includes(r.estado))
+        .sort((a, b) => `${a.fecha}${a.horaInicio}`.localeCompare(`${b.fecha}${b.horaInicio}`));
+      setVigentes(v);
+      setCodigo((prev) => (v.some((r) => r.codigo === prev) ? prev : v[0]?.codigo || null));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  useEffect(() => {
+    if (!codigo) {
+      setTicket(null);
+      return;
+    }
+    reservasApi.qr(codigo).then(setTicket).catch((e) => setError(e.message));
+  }, [codigo]);
+
+  // Cuando el QR se valida en el acceso, el estado cambia a "En curso" sin recargar.
+  useLiveStream({
+    reserva: (ev) => {
+      if (ev.codigo && ev.codigo === codigo) {
+        cargar();
+        reservasApi.qr(codigo).then(setTicket).catch(() => setTicket(null));
+      }
+    },
+  });
+
+  const r = ticket?.reserva;
 
   return (
-    <AppShell
-      title="Pase QR y Consola IoT ESP32"
-      subtitle="Presenta tu ticket digital en el lector serial del recinto y verifica en vivo la cerradura 12V, contactor LED 25A, sensores PIR y modo de respaldo."
-      actions={
-        confirmedBookings.length > 1 && activeBooking ? (
-          <div className={styles.bookingSelector}>
-            <label htmlFor="active-booking-select">Reserva:</label>
-            <select
-              id="active-booking-select"
-              value={activeBooking.id}
-              onChange={(e) => selectActiveBooking(e.target.value)}
-            >
-              {confirmedBookings.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.bookingCode} · {b.venueName} — {b.courtName} ({b.comuna})
-                </option>
+    <AppShell title="Mi ticket QR" subtitle="Muestra este código en el lector del acceso. Solo es válido en el horario de tu reserva.">
+      {error && <div className={ui.alertError}>{error}</div>}
+
+      {vigentes && vigentes.length === 0 && (
+        <div className={ui.card}>
+          <div className={ui.empty}>
+            No tienes reservas pagadas vigentes.
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className={ui.btnPrimary} onClick={() => navigate('/reservar')}>
+                <CalendarPlus size={15} /> Reservar cancha
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {vigentes && vigentes.length > 0 && (
+        <div className={ui.grid2}>
+          <section className={`${ui.card} ${ui.center}`}>
+            {r ? (
+              <>
+                <span className={`${ui.badge} ${ui[ESTADO_RESERVA[r.estado].tone]}`}>{ESTADO_RESERVA[r.estado].label}</span>
+                <p className={ui.big}>{r.codigo}</p>
+                <div className={ui.qrBox}>
+                  <QRCodeSVG value={ticket.token} size={230} level="M" />
+                </div>
+                <p className={ui.cardSub} style={{ marginTop: 12 }}>
+                  {formatFecha(r.fecha)} · {r.horaInicio}–{r.horaFin} · {formatClp(r.precio)}
+                </p>
+                <p className={ui.cardSub}>
+                  Puedes ingresar desde las <b>{restarMinutos(r.horaInicio, tolerancia)}</b> ({tolerancia} min antes) hasta las{' '}
+                  <b>{r.horaFin}</b>. Dentro de tu horario el QR permite reingresar.
+                </p>
+                <button
+                  type="button"
+                  className={ui.btnGhost}
+                  onClick={() => navigator.clipboard?.writeText(ticket.token)}
+                  title="Copiar el código para ingresarlo a mano en el lector"
+                >
+                  <Copy size={14} /> Copiar código del ticket
+                </button>
+              </>
+            ) : (
+              <p className={ui.cardSub}>Cargando ticket…</p>
+            )}
+          </section>
+
+          <section className={ui.card}>
+            <h2 className={ui.cardTitle}>Reservas vigentes</h2>
+            <p className={ui.cardSub}>Selecciona la reserva para ver su QR.</p>
+            <div className={ui.list}>
+              {vigentes.map((v) => (
+                <button
+                  key={v.codigo}
+                  type="button"
+                  className={`${ui.slot} ${v.codigo === codigo ? ui.slotSelected : ui.slotFree}`}
+                  onClick={() => setCodigo(v.codigo)}
+                >
+                  {v.codigo}
+                  <small>
+                    {formatFecha(v.fecha)} · {v.horaInicio}–{v.horaFin} · {ESTADO_RESERVA[v.estado].label}
+                  </small>
+                </button>
               ))}
-            </select>
-          </div>
-        ) : null
-      }
-    >
-      {!activeBooking || !activeIotState ? (
-        <section className={styles.emptyCard}>
-          <div className={styles.emptyIcon}>
-            <QrCode size={28} />
-          </div>
-          <h2>No tienes una reserva activa</h2>
-          <p>
-            Reserva una cancha en Ñuble para generar tu pase QR o carga un turno de prueba para
-            probar la consola IoT del ESP32.
-          </p>
-          <div className={styles.emptyActions}>
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              onClick={() => navigate('/reservar')}
-            >
-              <CalendarPlus size={16} />
-              <span>Reservar cancha</span>
-            </button>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              onClick={createDemoReservation}
-            >
-              <Sparkles size={15} />
-              <span>Cargar reserva de prueba</span>
-            </button>
-          </div>
-        </section>
-      ) : (
-        <div className={styles.grid}>
-          <QrPassPanel booking={activeBooking} accessStatus={activeIotState.accessStatus} />
-          <IotTelemetryPanel
-            iotState={activeIotState}
-            hardwareSnapshot={hardwareSnapshot}
-            onSimulateScanEntry={simulateQrScanEntry}
-            onSimulateInvalidQr={simulateInvalidQrScan}
-            onSimulateShiftEnd={simulateShiftEnd}
-            onChangeTelemetrySource={changeTelemetrySource}
-            onChangeNetworkMode={changeNetworkMode}
-            onTriggerPhysicalPresence={triggerPhysicalPresence}
-          />
+            </div>
+            <p className={ui.cardSub} style={{ marginTop: 14 }}>
+              El código está firmado digitalmente por el servidor: no se puede falsificar ni modificar, y fuera de tu horario es rechazado.
+            </p>
+          </section>
         </div>
       )}
     </AppShell>

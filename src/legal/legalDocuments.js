@@ -6,12 +6,12 @@ export const LEGAL_DOCUMENTS = {
     id: 'terms',
     title: 'Términos de Uso y Reglamento del Recinto',
     subtitle:
-      'Normas de reserva, tarificación dinámica, acceso QR y cancelaciones (Ley N.° 19.496)',
+      'Normas de reserva, tarifas, acceso QR y cancelaciones (Ley N.° 19.496)',
     sections: [
       {
         heading: '1. Registro, Bloqueo Temporal y Transparencia de Precio',
         body: [
-          'CanCha Smart-Complex opera reservas en línea para recintos de baby fútbol en Chillán y la Región de Ñuble, aplicando tarificación dinámica por franja horaria (horario valle y horario pico) dentro de los límites definidos por el dueño del complejo.',
+          'CanCha Smart-Complex gestiona las reservas en línea de la cancha de baby fútbol del recinto piloto en Chillán, aplicando las tarifas por franja horaria (valle y punta) que define el dueño del recinto.',
           'Al seleccionar un horario libre, el sistema bloquea temporalmente la franja por 15 minutos mientras completas el pago en la pasarela en línea. El precio final en CLP se informa antes de pagar y se emite comprobante digital al confirmarse la transacción (Ley N.° 19.496).',
         ],
       },
