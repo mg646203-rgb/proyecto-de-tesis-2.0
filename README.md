@@ -72,6 +72,15 @@ npm run dev                                   # web en http://localhost:5173
 
 > Cambiar estas contraseñas y los secretos de `.env.example` antes de cualquier instalación real.
 
+## Publicar en internet gratis (para la demostración)
+
+Con el sistema encendido, en Windows: `scripts/windows/PUBLICAR_EN_INTERNET.bat`.
+Usa un *Cloudflare Quick Tunnel* (sin cuenta ni costo): entrega una dirección pública
+`https://….trycloudflare.com` con certificado válido, accesible desde cualquier celular,
+y abre una página con un QR (`/#/celular`) para que los asistentes entren escaneándolo.
+La dirección cambia cada vez y el equipo que ejecuta el sistema debe permanecer encendido.
+La arquitectura de producción definida en el informe es una máquina virtual en Google Cloud.
+
 ## Flujo de la demostración
 
 1. Abrir el **gemelo 3D** en una pestaña (debe decir “Conectado al broker MQTT”).

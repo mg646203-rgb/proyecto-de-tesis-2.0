@@ -33,7 +33,7 @@ export function OwnerDashboardPage() {
     canchaApi.get().then((c) => setTarifa(c.tarifa)).catch((e) => setError(e.message));
   }, []);
 
-  useLiveStream({ reserva: () => cargar(), acceso: () => cargar() });
+  useLiveStream({ reserva: () => cargar(), acceso: () => cargar(), poll: () => cargar() });
 
   const guardarTarifa = async (e) => {
     e.preventDefault();

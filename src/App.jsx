@@ -9,6 +9,7 @@ import { AccesoQrPage } from './pages/AccesoQrPage';
 import { LectorQrPage } from './pages/LectorQrPage';
 import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
 import { StaffOperacionPage } from './pages/StaffOperacionPage';
+import { CelularPage } from './pages/CelularPage';
 
 function RoleHomeRedirect() {
   const { homeRoute } = useAuth();
@@ -38,6 +39,8 @@ export function App() {
             <Route path="/operacion" element={<StaffOperacionPage />} />
             <Route path="/lector" element={<LectorQrPage />} />
           </Route>
+
+          <Route path="/celular" element={<CelularPage />} />
 
           <Route path="/" element={<RoleHomeRedirect />} />
           <Route path="*" element={<RoleHomeRedirect />} />

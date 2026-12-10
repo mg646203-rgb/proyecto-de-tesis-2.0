@@ -49,6 +49,10 @@ export function AccesoQrPage() {
 
   // Cuando el QR se valida en el acceso, el estado cambia a "En curso" sin recargar.
   useLiveStream({
+    poll: () => {
+      cargar();
+      if (codigo) reservasApi.qr(codigo).then(setTicket).catch(() => setTicket(null));
+    },
     reserva: (ev) => {
       if (ev.codigo && ev.codigo === codigo) {
         cargar();

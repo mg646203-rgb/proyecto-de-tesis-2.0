@@ -51,6 +51,7 @@ export function StaffOperacionPage() {
   }, [cargar]);
 
   useLiveStream({
+    poll: () => cargar(),
     dispositivo: (d) => setDispositivos((prev) => ({ ...prev, [d.codigo]: d })),
     acceso: (a) => {
       addLog(`ACCESO ${a.autorizado ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo} · ${a.latenciaValidacionMs} ms`);

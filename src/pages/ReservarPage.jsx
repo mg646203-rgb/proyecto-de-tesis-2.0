@@ -51,7 +51,7 @@ export function ReservarPage() {
   }, [cargar]);
 
   // Si otra persona reserva o libera un horario, la grilla se actualiza sola.
-  useLiveStream({ reserva: () => cargar() });
+  useLiveStream({ reserva: () => cargar(), poll: () => cargar() });
 
   const reservar = async () => {
     setError('');
