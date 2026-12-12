@@ -24,3 +24,4 @@ Thumbs.db
 
 # Certificados TLS del broker
 mosquitto/certs/*.key
+deploy/certs/

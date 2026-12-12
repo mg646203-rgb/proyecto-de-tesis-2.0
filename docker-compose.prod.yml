@@ -2,7 +2,8 @@
 #   1) bash deploy/instalar.sh          (crea .env con claves aleatorias y levanta todo)
 #   2) https://SU-DOMINIO               (web)   ·   https://SU-DOMINIO/gemelo.html (gemelo 3D)
 # Diferencias con docker-compose.yml (desarrollo):
-#   - PostgreSQL, Mosquitto y la API NO publican puertos: solo se alcanzan por la red interna.
+#   - PostgreSQL y la API NO publican puertos: solo se alcanzan por la red interna.
+#   - Mosquitto solo publica el 8883 (MQTT cifrado con TLS) para la maqueta ESP32.
 #   - Todas las contraseñas y claves vienen de .env (generadas al instalar).
 #   - La web se compila y la sirve Caddy con https automático.
 services:
@@ -32,7 +33,10 @@ services:
       - ./deploy/mosquitto.prod.conf:/mosquitto/config/mosquitto.conf:ro
       - ./deploy/mosquitto-entrypoint.sh:/mosquitto/config/mosquitto-entrypoint.sh:ro
       - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./deploy/certs:/mosquitto/certs:ro
       - mq_data:/mosquitto/data
+    ports:
+      - "8883:8883"   # MQTT con TLS para la maqueta ESP32 (abrir también en el firewall de AWS)
     restart: unless-stopped
 
   api:

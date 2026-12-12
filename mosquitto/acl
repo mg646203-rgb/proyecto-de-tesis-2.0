@@ -10,6 +10,8 @@ topic read cancha/+/cmd/#
 topic write cancha/+/ack
 topic write cancha/+/estado/ESP32-PILOTO-01
 topic write cancha/+/online/ESP32-PILOTO-01
+topic write cancha/+/estado/ESP32-MAQUETA
+topic write cancha/+/online/ESP32-MAQUETA
 
 # Gemelo digital 3D: mismos permisos que un dispositivo.
 user gemelo

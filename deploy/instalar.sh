@@ -52,6 +52,10 @@ ENV
   set -a; . ./.env; set +a
 fi
 
+info "Preparando certificados TLS del MQTT para la maqueta ESP32..."
+IP_PUB=$(curl -fsS https://api.ipify.org 2>/dev/null || true)
+bash deploy/certs_mqtt.sh "$DOMAIN" "$IP_PUB"
+
 info "Construyendo y levantando los servicios (la primera vez tarda varios minutos)..."
 $DOCKER compose -f docker-compose.prod.yml up -d --build
 
@@ -78,6 +82,9 @@ if [ -n "$SECRET" ]; then
 else
   echo "   Clave MFA del dueño: ver '$DOCKER compose -f docker-compose.prod.yml logs api | grep Secreto' (solo se muestra la primera vez)."
 fi
+echo
+echo "   Maqueta ESP32: abrir el puerto 8883 (TCP) en el grupo de seguridad de AWS y"
+echo "   ejecutar 'bash deploy/datos_esp32.sh' para obtener su config.h."
 echo
 echo "   El certificado https puede tardar 1-2 minutos en emitirse la primera vez."
 echo "   Comandos útiles:"
