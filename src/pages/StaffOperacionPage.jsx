@@ -15,9 +15,20 @@ const MOTIVO_TXT = {
   anticipado: 'Antes de horario',
   vencido: 'Fuera de horario',
   otra_fecha: 'Otro día',
-  no_en_lista: 'No figura en lista offline',
-  offline_inconsistente: 'Offline inconsistente',
+  no_en_lista: 'No figura en la lista sin conexión',
+  offline_inconsistente: 'Revisar: QR no válido',
 };
+
+// Textos simples para el registro (sin términos técnicos).
+const ACCION_TXT = {
+  'puerta:abrir': 'Puerta abierta',
+  'puerta:cerrar': 'Puerta cerrada',
+  'luces:encender': 'Luces encendidas',
+  'luces:apagar': 'Luces apagadas',
+};
+const ORIGEN_TXT = { validacion_qr: 'al validar QR', fin_reserva: 'fin del turno', manual: 'control manual' };
+const tipoDeTopico = (topico = '') => (topico.endsWith('/puerta') ? 'puerta' : 'luces');
+const MANUAL_TXT = { abrir: 'Abrir puerta', cerrar: 'Cerrar puerta', luces_on: 'Encender luces', luces_off: 'Apagar luces' };
 
 // Operación diaria del recinto: estado de los dispositivos, control manual de
 // respaldo, reservas del día y registro de eventos en vivo.
@@ -39,8 +50,8 @@ export function StaffOperacionPage() {
       setReservas(r);
       // Historial inicial desde la base de datos
       const hist = [
-        ...ev.accesos.map((a) => ({ t: a.fecha_hora, text: `ACCESO ${a.resultado === 'autorizado' ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo}${a.origen === 'offline' ? ' · SIN CONEXIÓN' : ''} · ${a.latencia_validacion_ms ?? '?'} ms` })),
-        ...ev.comandos.map((c) => ({ t: c.enviado_en, text: `MQTT ${c.topico} ${c.accion} (${c.origen}) · ${c.ack_dispositivo ? `ack ${c.ack_dispositivo} ${c.latencia_ms} ms` : 'sin ack'}` })),
+        ...ev.accesos.map((a) => ({ t: a.fecha_hora, text: `${a.resultado === 'autorizado' ? '✔ Entrada' : '✖ Rechazado'} · ${a.codigo || 'sin código'} · ${MOTIVO_TXT[a.motivo] || a.motivo}${a.origen === 'offline' ? ' · sin conexión' : ''}` })),
+        ...ev.comandos.map((c) => ({ t: c.enviado_en, text: `${ACCION_TXT[`${tipoDeTopico(c.topico)}:${c.accion}`] || c.accion} (${ORIGEN_TXT[c.origen] || c.origen}) · ${c.ack_dispositivo ? '✔ realizado' : '⚠ sin respuesta del equipo'}` })),
       ].sort((a, b) => new Date(b.t) - new Date(a.t));
       setLog(hist.slice(0, 80));
     } catch (e) {
@@ -61,10 +72,10 @@ export function StaffOperacionPage() {
         cargar();
         return;
       }
-      addLog(`ACCESO ${a.autorizado ? '✔' : '✖'} ${a.codigo || '—'} · ${MOTIVO_TXT[a.motivo] || a.motivo} · ${a.latenciaValidacionMs} ms`);
+      addLog(`${a.autorizado ? '✔ Entrada' : '✖ Rechazado'} · ${a.codigo || 'sin código'} · ${MOTIVO_TXT[a.motivo] || a.motivo}`);
       reservasApi.porFecha(todayIso()).then(setReservas).catch(() => {});
     },
-    comando: (c) => addLog(`ACK ${c.accion} confirmado por ${c.dispositivo} en ${c.latenciaMs} ms`),
+    comando: (c) => addLog(`${ACCION_TXT[`${c.tipo || (['encender', 'apagar'].includes(c.accion) ? 'luces' : 'puerta')}:${c.accion}`] || c.accion} · ✔ realizado`),
     reserva: () => reservasApi.porFecha(todayIso()).then(setReservas).catch(() => {}),
   });
 
@@ -74,7 +85,7 @@ export function StaffOperacionPage() {
     try {
       const r = await iotApi.comando(accion);
       if (!r.ok) setError(`La orden se publicó pero ningún dispositivo la confirmó (${r.error}).`);
-      addLog(`MANUAL ${accion} · ${r.ok ? `confirmado por ${r.dispositivo} en ${r.latenciaMs} ms` : 'sin confirmación'}`);
+      addLog(`${MANUAL_TXT[accion] || accion} (control manual) · ${r.ok ? '✔ realizado' : '⚠ el equipo no respondió'}`);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -93,11 +104,11 @@ export function StaffOperacionPage() {
             <div className={ui.between}>
               <h2 className={ui.cardTitle}>Dispositivos</h2>
               <span className={`${ui.badge} ${mqtt?.connected ? ui.ok : ui.danger}`}>
-                API ↔ broker MQTT: {mqtt?.connected ? 'conectado' : 'desconectado'}
+                Sistema de control: {mqtt?.connected ? 'conectado' : 'sin conexión'}
               </span>
             </div>
-            <p className={ui.cardSub}>Se actualiza en vivo con los mensajes que publica cada dispositivo.</p>
-            {lista.length === 0 && <div className={ui.empty}>Ningún dispositivo se ha conectado todavía. Abre el gemelo 3D o enciende el ESP32.</div>}
+            <p className={ui.cardSub}>Estado de la puerta y las luces, actualizado en vivo.</p>
+            {lista.length === 0 && <div className={ui.empty}>Ningún equipo conectado todavía. Enciende el controlador de la cancha (o abre la maqueta 3D).</div>}
             <div className={ui.list}>
               {lista.map((d) => (
                 <div key={d.codigo} className={`${ui.item} ${ui.device}`}>
@@ -107,7 +118,7 @@ export function StaffOperacionPage() {
                       {d.codigo}
                     </b>
                     <div className={ui.cardSub} style={{ margin: 0 }}>
-                      {d.tipo === 'GEMELO_DIGITAL' ? 'Gemelo digital 3D' : 'Controlador ESP32'} · {d.enLinea ? 'en línea' : 'desconectado'}
+                      {d.tipo === 'GEMELO_DIGITAL' ? 'Maqueta digital 3D' : 'Controlador de la cancha'} · {d.enLinea ? 'en línea' : 'desconectado'}
                     </div>
                   </div>
                   <div className={ui.row}>
@@ -158,7 +169,7 @@ export function StaffOperacionPage() {
 
         <section className={ui.card}>
           <h2 className={ui.cardTitle}>Registro de eventos</h2>
-          <p className={ui.cardSub}>Lecturas de QR y órdenes MQTT con su confirmación (guardadas en PostgreSQL).</p>
+          <p className={ui.cardSub}>Entradas validadas y acciones de puerta y luces del día.</p>
           <div className={ui.log} style={{ maxHeight: 640 }}>
             {log.map((l, i) => (
               <div key={i}>{formatHora(l.t)} · {l.text}</div>

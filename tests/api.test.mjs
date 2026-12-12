@@ -215,3 +215,78 @@ test('Offline · al sincronizar se registran las lecturas sin duplicar y se corr
   results.push(`Offline: 2 lecturas sincronizadas (1 válida, 1 QR falso detectado), reenvío sin duplicados, reserva corregida a "${res[0].estado}"`);
   await db.query(`UPDATE reserva SET estado = 'cancelada' WHERE codigo = $1`, [r.data.codigo]);
 });
+
+// ---------------------------------------------------------------------------
+// Gestión del dueño: cierre de horarios, reporte mensual y cuadre de caja
+// ---------------------------------------------------------------------------
+async function ownerToken() {
+  const { rows } = await db.query(`SELECT totp_secreto FROM usuario WHERE rol = 'owner' LIMIT 1`);
+  return (await call('POST', '/auth/login', { email: 'dueno@canchasmart.cl', password: 'Dueno2026!', totpCode: totpCode(rows[0].totp_secreto) })).data.token;
+}
+
+test('Dueño · un horario cerrado no se puede reservar y no se cierra un horario con reservas', async () => {
+  const owner = await ownerToken();
+  const fecha = isoDay(11);
+  const bloques = (await call('GET', `/disponibilidad?fecha=${fecha}`, null, playerToken)).data.bloques.filter((b) => b.estado === 'libre');
+  const [a, b] = [bloques[0], bloques[1]];
+  const cierre = await call('POST', '/bloqueos', { fecha, horaInicio: a.horaInicio, horaFin: a.horaFin, motivo: 'Prueba mantención' }, owner);
+  assert.equal(cierre.status, 201);
+  assert.equal((await call('POST', '/bloqueos', { fecha, horaInicio: a.horaInicio, horaFin: a.horaFin, motivo: 'Otro' }, playerToken)).status, 403);
+  const disp = (await call('GET', `/disponibilidad?fecha=${fecha}`, null, playerToken)).data.bloques.find((x) => x.horaInicio === a.horaInicio);
+  assert.equal(disp.estado, 'cerrado');
+  assert.equal((await call('POST', '/reservas', { fecha, horaInicio: a.horaInicio }, playerToken)).status, 409);
+  const r = await call('POST', '/reservas', { fecha, horaInicio: b.horaInicio }, playerToken);
+  const choque = await call('POST', '/bloqueos', { fecha, horaInicio: b.horaInicio, horaFin: b.horaFin, motivo: 'Lluvia' }, owner);
+  assert.equal(choque.status, 409);
+  await call('POST', `/reservas/${r.data.codigo}/cancelar`, null, playerToken);
+  assert.equal((await call('DELETE', `/bloqueos/${cierre.data.id}`, null, owner)).status, 200);
+  results.push('Dueño: horario cerrado → reserva rechazada (409); cierre sobre una reserva vigente → rechazado (409)');
+});
+
+test('Dueño · reporte mensual y cuadre de caja cuadran con la base de datos', async () => {
+  const owner = await ownerToken();
+  const mes = isoDay(0).slice(0, 7);
+  const rep = (await call('GET', `/reportes/mes?mes=${mes}`, null, owner)).data;
+  const { rows } = await db.query(
+    `SELECT COUNT(*)::int AS n, COALESCE(SUM(precio), 0)::int AS total FROM reserva
+     WHERE to_char(fecha, 'YYYY-MM') = $1 AND estado IN ('confirmada', 'en_curso', 'finalizada', 'no_asistio')`, [mes]);
+  assert.equal(rep.totales.reservas, rows[0].n);
+  assert.equal(rep.totales.ingresos, rows[0].total);
+  assert.equal(rep.dias.reduce((a, d) => a + d.ingresos, 0), rows[0].total);
+  assert.equal((await call('GET', `/reportes/mes?mes=${mes}`, null, staffToken)).status, 403);
+  const hoy = isoDay(0);
+  const caja = (await call('GET', `/caja?fecha=${hoy}`, null, owner)).data;
+  const sinObs = await call('POST', '/caja/cierre', { fecha: hoy, montoDeclarado: caja.totalSistema + 500 }, owner);
+  assert.equal(sinObs.status, 400);
+  const ok = await call('POST', '/caja/cierre', { fecha: hoy, montoDeclarado: caja.totalSistema + 500, observacion: 'Prueba automática' }, owner);
+  assert.equal(ok.data.cierre.diferencia, 500);
+  results.push(`Dueño: reporte del mes = BD (${rows[0].n} reservas, $${rows[0].total}); cuadre de caja exige observación si hay diferencia`);
+});
+
+// ---------------------------------------------------------------------------
+// Gastos con comprobante
+// ---------------------------------------------------------------------------
+test('Gastos · el funcionario registra con foto, el dueño aprueba y se descuenta en el reporte', async () => {
+  const owner = await ownerToken();
+  const mes = isoDay(0).slice(0, 7);
+  const antes = (await call('GET', `/reportes/mes?mes=${mes}`, null, owner)).data.gastos;
+  // JPEG mínimo válido (cabecera FF D8 FF) y un archivo falso con extensión de imagen.
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]).toString('base64');
+  const falso = Buffer.from('<script>alert(1)</script>').toString('base64');
+  const base = { fecha: isoDay(0), categoria: 'mantencion', descripcion: 'Cambio de ampolleta foco 3', monto: 12990, medioPago: 'efectivo' };
+  assert.equal((await call('POST', '/gastos', { ...base, comprobante: `data:image/png;base64,${falso}` }, staffToken)).status, 400);
+  assert.equal((await call('POST', '/gastos', { ...base, monto: -5 }, staffToken)).status, 400);
+  assert.equal((await call('POST', '/gastos', base, playerToken)).status, 403);
+  const g = await call('POST', '/gastos', { ...base, comprobante: `data:image/jpeg;base64,${jpeg}` }, staffToken);
+  assert.equal(g.status, 201);
+  assert.equal(g.data.estado, 'pendiente');
+  const foto = await fetch(`${API}/gastos/${g.data.id}/comprobante`, { headers: { Authorization: `Bearer ${owner}` } });
+  assert.equal(foto.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await call('PUT', `/gastos/${g.data.id}/revision`, { estado: 'aprobado' }, staffToken)).status, 403);
+  assert.equal((await call('PUT', `/gastos/${g.data.id}/revision`, { estado: 'rechazado' }, owner)).status, 400);
+  assert.equal((await call('PUT', `/gastos/${g.data.id}/revision`, { estado: 'aprobado' }, owner)).data.estado, 'aprobado');
+  const despues = (await call('GET', `/reportes/mes?mes=${mes}`, null, owner)).data;
+  assert.equal(despues.gastos.aprobados, antes.aprobados + 12990);
+  assert.equal(despues.gastos.resultado, despues.totales.ingresos - despues.gastos.aprobados);
+  results.push('Gastos: archivo falso rechazado; funcionario registra con foto; solo el dueño aprueba; el reporte descuenta el gasto aprobado');
+});

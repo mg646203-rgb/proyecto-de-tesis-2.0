@@ -31,7 +31,8 @@ export const ESTADO_RESERVA = {
 };
 
 export function formatClp(amount) {
-  return `$${Number(amount || 0).toLocaleString('es-CL')}`;
+  const n = Number(amount || 0);
+  return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('es-CL')}`;
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -156,6 +157,47 @@ export const iotApi = {
 export const resumenApi = {
   get: (fecha) => request('GET', `/resumen?fecha=${fecha}`),
   health: () => request('GET', '/health'),
+};
+
+export const gestionApi = {
+  bloqueos: (desde) => request('GET', `/bloqueos${desde ? `?desde=${desde}` : ''}`),
+  crearBloqueo: (datos) => request('POST', '/bloqueos', datos),
+  eliminarBloqueo: (id) => request('DELETE', `/bloqueos/${id}`),
+  reporteMes: (mes) => request('GET', `/reportes/mes?mes=${mes}`),
+  caja: (fecha) => request('GET', `/caja?fecha=${fecha}`),
+  cerrarCaja: (datos) => request('POST', '/caja/cierre', datos),
+  // Descarga el reporte como CSV (se abre en Excel).
+  descargarReporte: async (mes) => {
+    const session = getStoredSession();
+    const res = await fetch(`${API_BASE_URL}/reportes/mes.csv?mes=${mes}`, {
+      headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {},
+    });
+    if (!res.ok) throw new Error(`No se pudo descargar el reporte (error ${res.status}).`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reporte_cancha_${mes}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+};
+
+export const gastosApi = {
+  listar: (mes) => request('GET', `/gastos?mes=${mes}`),
+  crear: (datos) => request('POST', '/gastos', datos),
+  revisar: (id, estado, nota) => request('PUT', `/gastos/${id}/revision`, { estado, nota }),
+  // Devuelve una URL local para mostrar la foto o el PDF del comprobante.
+  comprobanteUrl: async (id) => {
+    const session = getStoredSession();
+    const res = await fetch(`${API_BASE_URL}/gastos/${id}/comprobante`, {
+      headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {},
+    });
+    if (!res.ok) throw new Error(`No se pudo abrir el comprobante (error ${res.status}).`);
+    const blob = await res.blob();
+    return { url: URL.createObjectURL(blob), tipo: blob.type };
+  },
 };
 
 // ---------------- Eventos en vivo (SSE) ----------------

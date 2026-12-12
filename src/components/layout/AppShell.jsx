@@ -5,6 +5,7 @@ import {
   CalendarClock,
   LogOut,
   QrCode,
+  Receipt,
   ScanLine,
   ShieldCheck,
   UserCheck,
@@ -23,10 +24,12 @@ const NAV = {
     { to: '/panel-dueno', label: 'Panel del dueño', icon: BarChart3 },
     { to: '/operacion', label: 'Operación', icon: Wrench },
     { to: '/lector', label: 'Lector QR', icon: ScanLine },
+    { to: '/gastos', label: 'Gastos', icon: Receipt },
   ],
   staff: [
     { to: '/operacion', label: 'Operación', icon: Wrench },
     { to: '/lector', label: 'Lector QR', icon: ScanLine },
+    { to: '/gastos', label: 'Gastos', icon: Receipt },
   ],
 };
 

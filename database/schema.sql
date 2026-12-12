@@ -134,6 +134,55 @@ ALTER TABLE evento_acceso ADD COLUMN IF NOT EXISTS origen VARCHAR(10) NOT NULL D
 ALTER TABLE evento_acceso ADD COLUMN IF NOT EXISTS id_offline VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_evento_offline ON evento_acceso (id_offline) WHERE id_offline IS NOT NULL;
 
+-- Bloques cerrados por el dueño (mantención, lluvia, eventos): no se pueden reservar.
+CREATE TABLE IF NOT EXISTS bloqueo_horario (
+  id_bloqueo   SERIAL PRIMARY KEY,
+  id_cancha    INTEGER      NOT NULL REFERENCES cancha(id_cancha) ON DELETE CASCADE,
+  fecha        DATE         NOT NULL,
+  hora_inicio  TIME         NOT NULL,
+  hora_fin     TIME         NOT NULL,
+  motivo       VARCHAR(80)  NOT NULL,
+  id_usuario   INTEGER      REFERENCES usuario(id_usuario),
+  creado_en    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  CHECK (hora_fin > hora_inicio)
+);
+CREATE INDEX IF NOT EXISTS ix_bloqueo_fecha ON bloqueo_horario (id_cancha, fecha);
+
+-- Cuadre de caja diario: lo registrado por el sistema contra lo recibido realmente.
+CREATE TABLE IF NOT EXISTS cierre_caja (
+  id_cierre        SERIAL PRIMARY KEY,
+  id_cancha        INTEGER      NOT NULL REFERENCES cancha(id_cancha) ON DELETE CASCADE,
+  fecha            DATE         NOT NULL,
+  total_sistema    INTEGER      NOT NULL,
+  monto_declarado  INTEGER      NOT NULL CHECK (monto_declarado >= 0),
+  diferencia       INTEGER      NOT NULL,
+  observacion      VARCHAR(200),
+  id_usuario       INTEGER      REFERENCES usuario(id_usuario),
+  cerrado_en       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  UNIQUE (id_cancha, fecha)
+);
+
+-- Gastos del recinto (mantención, gastos comunes, insumos...) con foto del comprobante.
+-- El funcionario los registra; el dueño los aprueba o rechaza.
+CREATE TABLE IF NOT EXISTS gasto (
+  id_gasto          SERIAL PRIMARY KEY,
+  id_cancha         INTEGER      NOT NULL REFERENCES cancha(id_cancha) ON DELETE CASCADE,
+  fecha             DATE         NOT NULL,
+  categoria         VARCHAR(30)  NOT NULL CHECK (categoria IN ('mantencion', 'reparacion', 'aseo', 'insumos', 'servicios_basicos', 'gastos_comunes', 'otros')),
+  descripcion       VARCHAR(160) NOT NULL,
+  monto             INTEGER      NOT NULL CHECK (monto > 0),
+  medio_pago        VARCHAR(20)  NOT NULL CHECK (medio_pago IN ('efectivo', 'transferencia', 'tarjeta')),
+  comprobante       BYTEA,
+  comprobante_tipo  VARCHAR(40),
+  estado            VARCHAR(12)  NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aprobado', 'rechazado')),
+  nota_revision     VARCHAR(160),
+  id_usuario        INTEGER      REFERENCES usuario(id_usuario),
+  revisado_por      INTEGER      REFERENCES usuario(id_usuario),
+  creado_en         TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  revisado_en       TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS ix_gasto_fecha ON gasto (id_cancha, fecha);
+
 CREATE TABLE IF NOT EXISTS incidencia (
   id_incidencia  SERIAL PRIMARY KEY,
   id_cancha      INTEGER      NOT NULL REFERENCES cancha(id_cancha) ON DELETE CASCADE,

@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { BarChart3, CalendarDays, Lock, Save, Wallet } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { useLiveStream } from '../hooks/useLiveStream';
 import { ESTADO_RESERVA, canchaApi, formatClp, formatFecha, reservasApi, resumenApi, todayIso } from '../services/api';
+import { CierreHorarios } from '../components/dueno/CierreHorarios';
+import { CuadreCaja } from '../components/dueno/CuadreCaja';
+import { ReporteMensual } from '../components/dueno/ReporteMensual';
 import ui from './ui.module.css';
 
-// Panel del dueño: indicadores del día calculados desde la base de datos real,
-// configuración de tarifas y listado de reservas.
+// Panel del dueño: indicadores del día, reservas y tarifas; reporte mensual;
+// cierre de horarios y cuadre de caja. Todo calculado desde la base de datos real.
+const TABS = [
+  { id: 'dia', label: 'Día', icon: CalendarDays },
+  { id: 'reportes', label: 'Reporte del mes', icon: BarChart3 },
+  { id: 'horarios', label: 'Cerrar horarios', icon: Lock },
+  { id: 'caja', label: 'Cuadre de caja', icon: Wallet },
+];
+
 export function OwnerDashboardPage() {
   const [fecha, setFecha] = useState(todayIso());
   const [resumen, setResumen] = useState(null);
@@ -14,6 +24,7 @@ export function OwnerDashboardPage() {
   const [tarifa, setTarifa] = useState(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
+  const [tab, setTab] = useState('dia');
 
   const cargar = useCallback(async () => {
     try {
@@ -59,21 +70,34 @@ export function OwnerDashboardPage() {
     <AppShell
       title="Panel del dueño"
       subtitle="Indicadores del recinto calculados con las reservas y accesos registrados."
-      actions={<input type="date" className={ui.input} value={fecha} onChange={(e) => setFecha(e.target.value)} />}
+      actions={tab === 'dia' ? <input type="date" className={ui.input} value={fecha} onChange={(e) => setFecha(e.target.value)} /> : null}
     >
+      <div className={ui.tabs} role="tablist">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={`${ui.tab} ${tab === id ? ui.tabActive : ''}`} onClick={() => setTab(id)}>
+            <Icon size={15} /> {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'reportes' && <ReporteMensual />}
+      {tab === 'horarios' && <CierreHorarios />}
+      {tab === 'caja' && <CuadreCaja />}
+
+      {tab === 'dia' && (<>
       {error && <div className={ui.alertError}>{error}</div>}
       {aviso && <div className={ui.alertOk}>{aviso}</div>}
 
       {resumen && (
         <div className={ui.kpis} style={{ marginBottom: 18 }}>
-          <div className={ui.kpi}><span>Reservas</span><b>{resumen.reservas}</b><small>de {resumen.totalBloques} bloques</small></div>
+          <div className={ui.kpi}><span>Reservas</span><b>{resumen.reservas}</b><small>de {resumen.totalBloques} horas disponibles</small></div>
           <div className={ui.kpi}><span>Ocupación</span><b>{resumen.ocupacionPct}%</b><small>{resumen.reservasPunta} punta · {resumen.reservasValle} valle</small></div>
           <div className={ui.kpi}><span>Ingresos</span><b>{formatClp(resumen.ingresos)}</b><small>reservas pagadas</small></div>
-          <div className={ui.kpi}><span>No asistieron</span><b>{resumen.noAsistio}</b><small>{resumen.canceladas} canceladas</small></div>
-          <div className={ui.kpi}><span>Accesos autorizados</span><b>{resumen.accesos.autorizados}</b><small>{resumen.accesos.rechazados} rechazados</small></div>
-          <div className={ui.kpi}><span>Validación QR</span><b>{resumen.accesos.validacion_prom_ms ?? '—'} ms</b><small>promedio del día</small></div>
-          <div className={ui.kpi}><span>Órdenes IoT</span><b>{resumen.comandos.enviados}</b><small>{resumen.comandos.sinConfirmar} sin confirmar</small></div>
-          <div className={ui.kpi}><span>Latencia MQTT</span><b>{resumen.comandos.latenciaPromMs ?? '—'} ms</b><small>máx. {resumen.comandos.latenciaMaxMs ?? '—'} ms</small></div>
+          <div className={ui.kpi}><span>Ticket promedio</span><b>{formatClp(resumen.reservas ? Math.round(resumen.ingresos / resumen.reservas) : 0)}</b><small>por reserva</small></div>
+          <div className={ui.kpi}><span>Horas libres</span><b>{Math.max(0, resumen.totalBloques - resumen.reservas)}</b><small>aún se pueden vender</small></div>
+          <div className={ui.kpi}><span>No asistieron</span><b>{resumen.noAsistio}</b><small>pagaron y no llegaron</small></div>
+          <div className={ui.kpi}><span>Canceladas</span><b>{resumen.canceladas}</b><small>reservas anuladas</small></div>
+          <div className={ui.kpi}><span>Entradas a la cancha</span><b>{resumen.accesos.autorizados}</b><small>{resumen.accesos.rechazados} intentos rechazados</small></div>
         </div>
       )}
 
@@ -129,6 +153,7 @@ export function OwnerDashboardPage() {
           )}
         </section>
       </div>
+      </>)}
     </AppShell>
   );
 }

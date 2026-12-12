@@ -15,6 +15,7 @@ const slotClass = (b, selected) =>
     b.estado === 'ocupado' ? ui.slotBusy : '',
     b.estado === 'pasado' ? ui.slotPast : '',
     b.estado === 'bloqueado' ? ui.slotHeld : '',
+    b.estado === 'cerrado' ? ui.slotClosed : '',
     b.tipo === 'punta' ? ui.slotPunta : '',
     selected ? ui.slotSelected : '',
   ].join(' ');
@@ -22,7 +23,7 @@ const slotClass = (b, selected) =>
 const slotLabel = (b) =>
   b.estado === 'libre'
     ? `${formatClp(b.precio)} · ${b.tipo}`
-    : { ocupado: 'Ocupado', pasado: 'Ya pasó', bloqueado: 'En proceso de pago' }[b.estado];
+    : { ocupado: 'Ocupado', pasado: 'Ya pasó', bloqueado: 'En proceso de pago', cerrado: `Cerrado: ${b.motivoCierre || 'recinto'}` }[b.estado];
 
 export function ReservarPage() {
   const navigate = useNavigate();

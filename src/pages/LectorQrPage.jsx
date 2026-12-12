@@ -4,6 +4,20 @@ import { Camera, CameraOff, CheckCircle2, CloudDownload, ImageUp, RefreshCw, Sca
 import { AppShell } from '../components/layout/AppShell';
 import { accesoApi, formatHora } from '../services/api';
 import { descargarLista, getEstadoOffline, sincronizar, validarOffline } from '../services/offline';
+
+const MOTIVO_LECTURA = {
+  ingreso: 'Ingreso',
+  reingreso: 'Reingreso',
+  qr_invalido: 'QR inválido',
+  no_existe: 'Reserva inexistente',
+  no_pagada: 'No pagada',
+  cancelada: 'Cancelada',
+  anticipado: 'Antes de su horario',
+  vencido: 'Fuera de horario',
+  otra_fecha: 'Otro día',
+  no_en_lista: 'No figura en la lista',
+  sin_lista: 'Sin lista descargada',
+};
 import ui from './ui.module.css';
 
 // Lector de QR del acceso: usa la cámara del celular, tablet o notebook
@@ -299,18 +313,17 @@ export function LectorQrPage() {
                 )}
                 {resultado.autorizado && resultado.offline && (
                   <p className={ui.cardSub}>
-                    Sin conexión con el servidor no se pueden enviar órdenes MQTT: abra la puerta con el pulsador manual del acceso y
-                    encienda las luces desde el tablero. La lectura quedó guardada y se enviará al servidor al volver internet.
+                    Sin internet no se puede abrir la puerta desde el sistema: ábrala con el pulsador manual y encienda las luces
+                    desde el tablero. La entrada quedó guardada y se enviará al sistema cuando vuelva internet.
                   </p>
                 )}
                 {resultado.autorizado && !resultado.offline && (
                   <p className={ui.cardSub}>
-                    Puerta: {resultado.puerta.ok ? `confirmada por ${resultado.puerta.dispositivo} en ${resultado.puerta.latenciaMs} ms` : `⚠ ${resultado.puerta.error}`}
+                    {resultado.puerta.ok ? '✔ Puerta abierta' : '⚠ La puerta no respondió: use el control manual'}
                     <br />
-                    Luces: {resultado.luces.ok ? `confirmadas por ${resultado.luces.dispositivo} en ${resultado.luces.latenciaMs} ms` : `⚠ ${resultado.luces.error}`}
+                    {resultado.luces.ok ? '✔ Luces encendidas' : '⚠ Las luces no respondieron: use el control manual'}
                   </p>
                 )}
-                <p className={ui.cardSub}>Tiempo total de respuesta: {resultado.totalMs} ms</p>
               </>
             )}
           </section>
@@ -347,7 +360,7 @@ export function LectorQrPage() {
             <div className={ui.log}>
               {historial.map((h, i) => (
                 <div key={i}>
-                  {formatHora(h.hora)} · {h.autorizado ? '✔' : '✖'} {h.codigo || '—'} · {h.motivo}{h.offline ? ' · offline' : ''} · {h.totalMs} ms
+                  {formatHora(h.hora)} · {h.autorizado ? '✔' : '✖'} {h.codigo || 'sin código'} · {MOTIVO_LECTURA[h.motivo] || h.motivo}{h.offline ? ' · sin conexión' : ''}
                 </div>
               ))}
             </div>

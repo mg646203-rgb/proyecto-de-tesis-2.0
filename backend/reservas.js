@@ -72,7 +72,7 @@ function priceFor(cancha, horaInicio) {
   return { tipo: punta ? 'punta' : 'valle', precio: punta ? cancha.tarifa.precioPunta : cancha.tarifa.precioValle };
 }
 
-function buildBlocks(cancha) {
+export function buildBlocks(cancha) {
   const blocks = [];
   const step = cancha.duracionBloqueMin;
   for (let m = toMinutes(cancha.horaApertura); m + step <= toMinutes(cancha.horaCierre); m += step) {
@@ -140,18 +140,30 @@ export async function getDisponibilidad(fecha) {
     [cancha.id, fecha, ESTADOS_VIGENTES]
   );
   const ocupados = new Map(rows.map((r) => [r.hora_inicio.slice(0, 5), r.estado]));
+  const cierres = await bloqueosDelDia(cancha.id, fecha);
   const hoy = todayIso();
   const ahora = nowMinutes();
   const bloques = buildBlocks(cancha).map((b) => {
     const pasado = fecha < hoy || (fecha === hoy && toMinutes(b.horaFin) <= ahora);
     const estadoReserva = ocupados.get(b.horaInicio);
+    const cierre = cierres.find((c) => toMinutes(c.horaInicio) < toMinutes(b.horaFin) && toMinutes(c.horaFin) > toMinutes(b.horaInicio));
     return {
       ...b,
       ...priceFor(cancha, b.horaInicio),
-      estado: pasado ? 'pasado' : estadoReserva ? (estadoReserva === 'pendiente_pago' ? 'bloqueado' : 'ocupado') : 'libre',
+      estado: pasado ? 'pasado' : estadoReserva ? (estadoReserva === 'pendiente_pago' ? 'bloqueado' : 'ocupado') : cierre ? 'cerrado' : 'libre',
+      ...(cierre && !estadoReserva ? { motivoCierre: cierre.motivo } : {}),
     };
   });
   return { fecha, cancha, bloques };
+}
+
+async function bloqueosDelDia(idCancha, fecha) {
+  const { rows } = await query(
+    `SELECT to_char(hora_inicio, 'HH24:MI') AS "horaInicio", to_char(hora_fin, 'HH24:MI') AS "horaFin", motivo
+     FROM bloqueo_horario WHERE id_cancha = $1 AND fecha = $2`,
+    [idCancha, fecha]
+  );
+  return rows;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,6 +202,10 @@ export async function crearReserva(user, { fecha, horaInicio }) {
   if (fecha === hoy && toMinutes(bloque.horaFin) <= nowMinutes()) {
     throw new HttpError(400, 'Ese horario ya pasó.');
   }
+  const cierre = (await bloqueosDelDia(cancha.id, fecha)).find(
+    (c) => toMinutes(c.horaInicio) < toMinutes(bloque.horaFin) && toMinutes(c.horaFin) > toMinutes(bloque.horaInicio)
+  );
+  if (cierre) throw new HttpError(409, `Ese horario está cerrado por el recinto (${cierre.motivo}).`);
   const { tipo, precio } = priceFor(cancha, horaInicio);
   try {
     const { rows } = await query(

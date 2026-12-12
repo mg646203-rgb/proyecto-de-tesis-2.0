@@ -4,6 +4,8 @@ import { applySchema, query, waitForDatabase } from './db.js';
 import { addClient } from './events.js';
 import { connectMqtt, getDevices, mqttStatus } from './mqttBridge.js';
 import * as R from './reservas.js';
+import * as G from './gestion.js';
+import * as Gx from './gastos.js';
 import { ensureSeedData } from './seed.js';
 import { hashPassword, signJwt, signQrToken, verifyJwt, verifyPassword, verifyTotp } from './security.js';
 import { todayIso } from './time.js';
@@ -11,7 +13,10 @@ import { todayIso } from './time.js';
 const { HttpError } = R;
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '256kb' }));
+// Los gastos llevan la foto del comprobante: esa ruta acepta cuerpos más grandes.
+const jsonNormal = express.json({ limit: '256kb' });
+const jsonConArchivo = express.json({ limit: '6mb' });
+app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/v1/gastos' ? jsonConArchivo : jsonNormal)(req, res, next));
 
 // CORS: la web (Vite, puerto 5173) llama a la API (puerto 4000).
 app.use((req, res, next) => {
@@ -166,6 +171,32 @@ app.get('/api/v1/dispositivos', auth('owner', 'staff'), wrap(async (req, res) =>
   res.json({ mqtt: mqttStatus(), dispositivos: getDevices() });
 }));
 app.get('/api/v1/eventos', auth('owner', 'staff'), wrap(async (req, res) => res.json(await R.getEventos(req.query.limite))));
+// Gestión del dueño: cierres de horario, reporte mensual y cuadre de caja.
+app.get('/api/v1/bloqueos', auth('owner', 'staff'), wrap(async (req, res) => res.json(await G.listarBloqueos(req.query.desde || todayIso()))));
+app.post('/api/v1/bloqueos', auth('owner'), wrap(async (req, res) => res.status(201).json(await G.crearBloqueo(req.user, req.body || {}))));
+app.delete('/api/v1/bloqueos/:id', auth('owner'), wrap(async (req, res) => res.json(await G.eliminarBloqueo(req.params.id))));
+app.get('/api/v1/reportes/mes', auth('owner'), wrap(async (req, res) => res.json(await G.reporteMensual(req.query.mes))));
+app.get('/api/v1/reportes/mes.csv', auth('owner'), wrap(async (req, res) => {
+  const csv = await G.reporteMensualCsv(req.query.mes);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="reporte_${req.query.mes}.csv"`);
+  res.send(csv);
+}));
+app.get('/api/v1/caja', auth('owner'), wrap(async (req, res) => res.json(await G.cuadreCaja(req.query.fecha || todayIso()))));
+app.post('/api/v1/caja/cierre', auth('owner'), wrap(async (req, res) => res.json(await G.cerrarCaja(req.user, req.body || {}))));
+
+// Gastos del recinto con comprobante.
+app.get('/api/v1/gastos', auth('owner', 'staff'), wrap(async (req, res) => res.json(await Gx.listarGastos(req.query.mes || todayIso().slice(0, 7)))));
+app.post('/api/v1/gastos', auth('owner', 'staff'), wrap(async (req, res) => res.status(201).json(await Gx.crearGasto(req.user, req.body || {}))));
+app.get('/api/v1/gastos/:id/comprobante', auth('owner', 'staff'), wrap(async (req, res) => {
+  const c = await Gx.comprobanteGasto(req.params.id);
+  res.setHeader('Content-Type', c.tipo);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(c.datos);
+}));
+app.put('/api/v1/gastos/:id/revision', auth('owner'), wrap(async (req, res) => res.json(await Gx.revisarGasto(req.user, req.params.id, req.body || {}))));
+
 app.get('/api/v1/resumen', auth('owner'), wrap(async (req, res) => res.json(await R.getResumen(req.query.fecha || todayIso()))));
 
 // Eventos en vivo (Server-Sent Events). El token va en ?token= porque

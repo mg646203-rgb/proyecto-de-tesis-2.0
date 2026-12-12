@@ -10,6 +10,7 @@ import { LectorQrPage } from './pages/LectorQrPage';
 import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
 import { StaffOperacionPage } from './pages/StaffOperacionPage';
 import { CelularPage } from './pages/CelularPage';
+import { GastosPage } from './pages/GastosPage';
 
 function RoleHomeRedirect() {
   const { homeRoute } = useAuth();
@@ -38,6 +39,7 @@ export function App() {
           <Route element={<ProtectedRoute allowedRoles={['staff', 'owner']} />}>
             <Route path="/operacion" element={<StaffOperacionPage />} />
             <Route path="/lector" element={<LectorQrPage />} />
+            <Route path="/gastos" element={<GastosPage />} />
           </Route>
 
           <Route path="/celular" element={<CelularPage />} />

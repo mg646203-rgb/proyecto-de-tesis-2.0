@@ -1,0 +1,166 @@
+{
+  "ejecutado": {
+    "inicio": "2026-12-10T19:39:54.009Z",
+    "fin": "2026-12-10T19:45:20.658Z",
+    "api": "http://localhost:4000/api/v1",
+    "ciclos": 30,
+    "entorno": "linux · Node v22.23.5"
+  },
+  "casos": [
+    {
+      "id": "CP-01",
+      "nombre": "Reserva simultánea",
+      "criterio": "Solo una reserva es confirmada",
+      "obtenido": "10/10 rondas de 2 sesiones simultáneas con exactamente 1 reserva creada y 1 rechazo (409); ráfaga de 20 solicitudes: 1 creada, 19 rechazadas",
+      "estado": "Aprobado",
+      "evidencia": "Índice único parcial uq_reserva_bloque_vigente en PostgreSQL; script medir.mjs",
+      "observacion": ""
+    },
+    {
+      "id": "CP-02",
+      "nombre": "Tarificación fuera de límites",
+      "criterio": "El sistema rechaza el valor ingresado",
+      "obtenido": "6/6 tarifas inválidas rechazadas (HTTP 400): punta < valle, negativa, < $1.000, decimal, hora inválida, tolerancia > 60 min; tarifa vigente sin cambios: sí",
+      "estado": "Aprobado",
+      "evidencia": "Respuestas HTTP de PUT /cancha/tarifa con sesión de dueño (MFA)",
+      "observacion": ""
+    },
+    {
+      "id": "CP-03",
+      "nombre": "Lectura de QR válido",
+      "criterio": "El sistema reconoce el código y autoriza el acceso",
+      "obtenido": "30/30 QR válidos autorizados; validación en servidor p95 4 ms",
+      "estado": "Aprobado",
+      "evidencia": "Tabla evento_acceso (resultado autorizado, motivo ingreso)",
+      "observacion": ""
+    },
+    {
+      "id": "CP-04",
+      "nombre": "Activación programada de iluminación",
+      "criterio": "La iluminación se activa según el horario establecido",
+      "obtenido": "QR antes de su horario: rechazado (anticipado) y sin orden de luces; en horario: luces encendidas en 30/30 ciclos; al terminar el turno la reserva pasó a finalizada y las luces se apagaron solas en 14.1 s (orden fin_reserva con ack)",
+      "estado": "Aprobado",
+      "evidencia": "Tareas de mantención cada 20 s; tabla comando_iot (origen fin_reserva)",
+      "observacion": "Para no esperar el fin real del bloque, la hora de término de la reserva de prueba se adelantó en la base de datos"
+    },
+    {
+      "id": "CP-05",
+      "nombre": "Pérdida de conectividad",
+      "criterio": "Se activa el mecanismo de respaldo definido",
+      "obtenido": "a) Controlador desconectado: dispositivo desconectado detectado por LWT: sí; QR válido autorizado y registrado; la API respondió en 3008 ms indicando \"Ningún dispositivo confirmó la orden\" para que el funcionario abra con el respaldo manual. b) Recinto sin internet: lista local con 2 reservas pagadas (solo huellas SHA-256: sí); la reserva de prueba está en la lista; sincronización posterior: 1 lectura registrada y reenvío sin duplicados (1 duplicada)",
+      "estado": "Aprobado",
+      "evidencia": "Tabla evento_acceso (origen offline); prueba manual en el notebook del 10-12-2026 (QR válido autorizado y QR falso rechazado en 1 ms sin conexión)",
+      "observacion": "Sin internet no se envían órdenes MQTT: la puerta se abre con el pulsador manual y las luces desde el tablero"
+    },
+    {
+      "id": "CP-06",
+      "nombre": "Acceso no autorizado a información",
+      "criterio": "El sistema deniega el acceso",
+      "obtenido": "8/8 intentos denegados (QR de la reserva de otro jugador: 404; Pagar la reserva de otro jugador: 404; Cancelar la reserva de otro jugador: 409; Listado de reservas del recinto (jugador): 403; Registro de accesos y órdenes (jugador): 403; Resumen financiero del dueño (funcionario): 403; Validar accesos (jugador): 403; Sin sesión: 401); la reserva ajena siguió en estado \"confirmada\"",
+      "estado": "Aprobado",
+      "evidencia": "Respuestas HTTP 401/403/404 de la API (roles y propiedad de la reserva)",
+      "observacion": "La cancelación de una reserva ajena responde 409 con un mensaje genérico (\"no existe o ya no se puede cancelar\") que no revela si la reserva existe; la reserva no cambió."
+    },
+    {
+      "id": "CP-07",
+      "nombre": "Carga concurrente",
+      "criterio": "Disponibilidad < 2 s en el percentil 95",
+      "obtenido": "100 usuarios concurrentes × 10 consultas = 1000 solicitudes en 2.0 s (506 req/s); p50 157 ms, p95 448 ms, p99 772 ms, máx 840 ms; errores 0",
+      "estado": "Aprobado",
+      "evidencia": "Script medir.mjs (100 usuarios virtuales con sesión propia)",
+      "observacion": "Se usó un generador de carga en Node.js equivalente a JMeter (100 hilos), en un equipo de 2 núcleos con todos los servicios en la misma máquina"
+    },
+    {
+      "id": "CP-08",
+      "nombre": "Lectura de QR vencido",
+      "criterio": "El sistema rechaza el acceso",
+      "obtenido": "QR de una reserva de ayer: rechazado (vencido); QR de hoy con horario terminado: rechazado (vencido); órdenes a la puerta: 0",
+      "estado": "Aprobado",
+      "evidencia": "Tabla evento_acceso (resultado rechazado, motivo vencido)",
+      "observacion": "Las fechas de las reservas de prueba se movieron en la base de datos para simular el vencimiento"
+    },
+    {
+      "id": "CP-09",
+      "nombre": "Apertura automática",
+      "criterio": "La puerta del prototipo se abre correctamente",
+      "obtenido": "50/50 órdenes de apertura confirmadas (ack) y 50/50 observadas como ABIERTA en el gemelo; cierre automático a los 5 s",
+      "estado": "Aprobado",
+      "evidencia": "Tabla comando_iot (tópico cancha/1/cmd/puerta, ack_dispositivo, latencia_ms)",
+      "observacion": "Prototipo digital: el gemelo 3D reemplaza al servomotor y usa los mismos tópicos que el firmware ESP32"
+    },
+    {
+      "id": "CP-10",
+      "nombre": "Activación de iluminación",
+      "criterio": "Los elementos de iluminación se encienden correctamente",
+      "obtenido": "50/50 órdenes de encendido confirmadas (ack) y 50/50 observadas como ENCENDIDA en el gemelo",
+      "estado": "Aprobado",
+      "evidencia": "Tabla comando_iot (tópico cancha/1/cmd/luces)",
+      "observacion": ""
+    },
+    {
+      "id": "CP-11",
+      "nombre": "Integración funcional del prototipo",
+      "criterio": "Las funcionalidades integradas se ejecutan según la lógica programada",
+      "obtenido": "30/30 ciclos completos: reserva → pago → QR firmado → validación → puerta abierta y luces encendidas, confirmadas por MQTT y visibles en el gemelo",
+      "estado": "Aprobado",
+      "evidencia": "Tablas reserva, pago, evento_acceso y comando_iot; estado del gemelo 3D",
+      "observacion": ""
+    }
+  ],
+  "indicadores": [
+    {
+      "id": "KP-01",
+      "nombre": "Efectividad de lectura QR",
+      "formula": "Lecturas exitosas / total de intentos × 100",
+      "meta": "100 %",
+      "valor": "99.3 % (149/150); decodificación promedio 5.3 ms. Con los reintentos del lector (lee ~6 cuadros por segundo), 300/300 QR con ruido se leyeron en máximo 3 cuadros (≈0,5 s): 100 %",
+      "cumple": "Cumple",
+      "base": "50 QR firmados × 3 condiciones (pequeño, grande, con ruido) leídos con jsQR, la misma librería del lector; prueba adicional kp01_reintentos.mjs (98,0 % al primer cuadro con ruido, 100 % al tercero)"
+    },
+    {
+      "id": "KP-02",
+      "nombre": "Efectividad de apertura automática",
+      "formula": "Aperturas exitosas / total de instrucciones × 100",
+      "meta": "100 %",
+      "valor": "100.0 % (50/50)",
+      "cumple": "Cumple",
+      "base": "CP-09 y CP-11: 20 órdenes directas + 30 por validación de QR"
+    },
+    {
+      "id": "KP-03",
+      "nombre": "Tiempo de respuesta del acceso",
+      "formula": "Tiempo entre la lectura del QR y la apertura confirmada",
+      "meta": "< 3 s",
+      "valor": "promedio 518.3 ms; p95 583 ms; máx 607 ms (incluye validación + orden MQTT + confirmación del dispositivo)",
+      "cumple": "Cumple",
+      "base": "30 validaciones de CP-03 / CP-11"
+    },
+    {
+      "id": "KP-04",
+      "nombre": "Efectividad del control de iluminación",
+      "formula": "Activaciones exitosas / total de instrucciones × 100",
+      "meta": "100 %",
+      "valor": "100.0 % (50/50)",
+      "cumple": "Cumple",
+      "base": "CP-10 y CP-11: 20 órdenes directas + 30 por validación de QR"
+    },
+    {
+      "id": "KP-05",
+      "nombre": "Tiempo de respuesta de iluminación",
+      "formula": "Tiempo entre la instrucción y el encendido confirmado",
+      "meta": "< 2 s",
+      "valor": "promedio 495 ms; p95 590 ms; máx 696 ms",
+      "cumple": "Cumple",
+      "base": "50 encendidos confirmados por MQTT"
+    },
+    {
+      "id": "KP-06",
+      "nombre": "Efectividad de integración funcional",
+      "formula": "Ciclos completos exitosos / total × 100",
+      "meta": "100 %",
+      "valor": "100.0 % (30/30)",
+      "cumple": "Cumple",
+      "base": "CP-11"
+    }
+  ]
+}
