@@ -12,7 +12,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { LegalModal } from '../components/legal/LegalModal';
-import { DEMO_TOTP_CODE, ROLE_HOME_ROUTES } from '../services/api';
+import { ROLE_HOME_ROUTES } from '../services/api';
 import { sanitizeEmail, validateEmail } from '../utils/validators';
 import styles from '../components/auth/AuthForm.module.css';
 
@@ -55,7 +55,7 @@ export function LoginPage() {
     setIsSubmitting(true);
     try {
       const session = await login({ email: cleanEmail, password, totpCode });
-      const targetRoute = ROLE_HOME_ROUTES[session.user.role] || '/canchas';
+      const targetRoute = ROLE_HOME_ROUTES[session.user.role] || '/reservar';
       navigate(targetRoute, { replace: true });
     } catch (error) {
       if (error.code === 'MFA_REQUIRED' || error.code === 'INVALID_MFA') {
@@ -74,15 +74,15 @@ export function LoginPage() {
       setEmail('dueno@canchasmart.cl');
       setPassword('Dueno2026!');
       setNeedsMfa(true);
-      setTotpCode(DEMO_TOTP_CODE);
+      setTotpCode('');
     } else if (preset === 'staff') {
       setEmail('funcionario@canchasmart.cl');
       setPassword('Staff2026!');
       setNeedsMfa(false);
       setTotpCode('');
     } else {
-      setEmail('matias@nublearena.cl');
-      setPassword('Arena2026!');
+      setEmail('jugador@canchasmart.cl');
+      setPassword('Jugador2026!');
       setNeedsMfa(false);
       setTotpCode('');
     }
@@ -90,14 +90,14 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      sideTitle="CanCha Smart-Complex: reservas, tarificación dinámica e IoT."
-      sideSubtitle="Plataforma SaaS PWA para Chillán y Ñuble con control de acceso QR en ESP32, encendido LED automático y panel de gestión para Dueño X."
+      sideTitle="Reserva, paga y entra a la cancha con tu QR."
+      sideSubtitle="Plataforma de gestión del recinto piloto: reservas en línea, ticket QR, control de acceso e iluminación automáticos y panel para el dueño."
     >
       <div className={styles.card}>
         <header className={styles.header}>
           <h2 className={styles.title}>Iniciar sesión</h2>
           <p className={styles.subtitle}>
-            Acceso por rol JWT (Jugador, Dueño X con MFA TOTP y Funcionario).
+            Jugadores, funcionario y dueño (el dueño usa un código de su app autenticadora).
           </p>
         </header>
 
@@ -191,7 +191,7 @@ export function LoginPage() {
           {needsMfa && (
             <div className={styles.field}>
               <label htmlFor="login-totp" className={styles.label}>
-                Código MFA TOTP (Dueño X · Demo: {DEMO_TOTP_CODE})
+                Código de 6 dígitos de tu app autenticadora (Google Authenticator)
               </label>
               <div className={styles.inputWrap}>
                 <span className={styles.inputIcon}>
@@ -219,13 +219,13 @@ export function LoginPage() {
         </form>
 
         <div className={styles.demoRolesBox}>
-          <span className={styles.demoRolesTitle}>Accesos de prueba por rol (Fig. 3.4 / Tabla 3.8):</span>
+          <span className={styles.demoRolesTitle}>Cuentas de prueba por rol:</span>
           <div className={styles.demoRolesRow}>
             <button type="button" className={styles.demoBtn} onClick={() => fillDemoAccount('player')}>
               Jugador
             </button>
             <button type="button" className={styles.demoBtn} onClick={() => fillDemoAccount('owner')}>
-              Dueño X (MFA)
+              Dueño (MFA)
             </button>
             <button type="button" className={styles.demoBtn} onClick={() => fillDemoAccount('staff')}>
               Funcionario

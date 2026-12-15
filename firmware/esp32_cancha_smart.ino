@@ -1,109 +1,162 @@
+// =====================================================================
+// CanCha Smart-Complex · Firmware ESP32 (dispositivo físico opcional)
+// Usa los MISMOS tópicos MQTT que el gemelo digital 3D, por lo que ambos
+// pueden obedecer las órdenes de la API al mismo tiempo.
+//
+// Cableado (maqueta):
+//   Servo de la puerta ........ GPIO13
+//   LED amarillo indicador .... GPIO18
+//   Módulo de 4 relés ......... GPIO25 (luces K1), GPIO26 (luces K2),
+//                               GPIO27 (cerradura), GPIO14 (reserva)
+//   Los relés se activan con LOW.
+//
+// Librerías: PubSubClient (Nick O'Leary) y ESP32Servo.
+// =====================================================================
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <ESP32Servo.h>
 
-const int PIN_SERVO_PUERTA = 13;
-const int PIN_RELE_ACCESO  = 26;
-const int PIN_RELE_LUCES   = 27;
-const int PIN_PIR_1        = 34;
-const int PIN_PIR_2        = 35;
+// ---------- Configuración (cambiar antes de cargar) ----------
+const char* WIFI_SSID   = "TU_RED_WIFI";
+const char* WIFI_PASS   = "TU_PASSWORD_WIFI";
+const char* MQTT_HOST   = "192.168.1.100";   // IP del PC donde corre docker compose
+const int   MQTT_PORT   = 1883;
+const char* MQTT_USER   = "esp32";
+const char* MQTT_PASS   = "esp32_dev_pass";
+const char* CANCHA_ID   = "1";
+const char* DEVICE_ID   = "ESP32-PILOTO-01";
 
-const char* WIFI_SSID     = "CanCha_Predio_WiFi";
-const char* WIFI_PASS     = "CAMBIAR_PASSWORD";
-const char* MQTT_BROKER   = "broker.canchasmart.cl";
-const int   MQTT_PORT     = 8883;
-const char* DEVICE_ID     = "ESP32-PILOTO-01";
+// ---------- Pines ----------
+const int PIN_SERVO     = 13;
+const int PIN_LED       = 18;
+const int PIN_RELE_K1   = 25;
+const int PIN_RELE_K2   = 26;
+const int PIN_RELE_LOCK = 27;
+const int PIN_RELE_AUX  = 14;
+const int RELE_ON  = LOW;
+const int RELE_OFF = HIGH;
 
-WiFiClientSecure tlsClient;
-PubSubClient mqtt(tlsClient);
-Servo puertaServo;
+WiFiClient net;
+PubSubClient mqtt(net);
+Servo puerta;
 
-String localQrAllowlist[20];
-int allowlistCount = 0;
+String tCmd, tAck, tEstado, tOnline;
+bool puertaAbierta = false;
+bool lucesOn = false;
+unsigned long cierreEn = 0;   // millis() en que la puerta debe cerrarse (0 = no programado)
 
-void abrirAcceso() {
-  digitalWrite(PIN_RELE_ACCESO, HIGH);
-  puertaServo.write(90);
-  delay(3500);
-  puertaServo.write(0);
-  digitalWrite(PIN_RELE_ACCESO, LOW);
+// Extrae el valor de un campo de texto de un JSON simple: "campo":"valor"
+String jsonStr(const String& json, const char* campo) {
+  String clave = String("\"") + campo + "\":\"";
+  int i = json.indexOf(clave);
+  if (i < 0) return "";
+  i += clave.length();
+  int f = json.indexOf('"', i);
+  return f < 0 ? "" : json.substring(i, f);
 }
 
-void controlarIluminacion(bool encender) {
-  digitalWrite(PIN_RELE_LUCES, encender ? HIGH : LOW);
+// Extrae un número: "campo":5
+long jsonNum(const String& json, const char* campo) {
+  String clave = String("\"") + campo + "\":";
+  int i = json.indexOf(clave);
+  if (i < 0) return 0;
+  return json.substring(i + clave.length()).toInt();
 }
 
-bool validarQrLocal(const String& code) {
-  for (int i = 0; i < allowlistCount; i++) {
-    if (localQrAllowlist[i] == code) return true;
-  }
-  return false;
+void publicarEstado() {
+  String e = String("{\"puerta\":\"") + (puertaAbierta ? "abierta" : "cerrada") +
+             "\",\"luces\":\"" + (lucesOn ? "on" : "off") + "\",\"tipo\":\"ESP32\"}";
+  mqtt.publish(tEstado.c_str(), e.c_str(), true);
 }
 
-void onMqttMessage(char* topic, byte* payload, unsigned int length) {
+void moverPuerta(bool abrir) {
+  digitalWrite(PIN_RELE_LOCK, abrir ? RELE_ON : RELE_OFF);
+  puerta.write(abrir ? 90 : 0);
+  digitalWrite(PIN_LED, abrir ? HIGH : LOW);
+  puertaAbierta = abrir;
+}
+
+void luces(bool on) {
+  digitalWrite(PIN_RELE_K1, on ? RELE_ON : RELE_OFF);
+  digitalWrite(PIN_RELE_K2, on ? RELE_ON : RELE_OFF);
+  lucesOn = on;
+}
+
+void onMessage(char* topic, byte* payload, unsigned int length) {
   String msg;
   for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
-
   String t = String(topic);
-  if (t.endsWith("/acceso/abrir")) {
-    abrirAcceso();
-    controlarIluminacion(true);
-    mqtt.publish("cancha/ESP32-PILOTO-01/eventos", "{\"evento\":\"ACCESO_AUTORIZADO\"}");
-  } else if (t.endsWith("/luces")) {
-    controlarIluminacion(msg == "ON");
+  String accion = jsonStr(msg, "accion");
+  bool ok = true;
+
+  if (t.endsWith("/cmd/puerta") && accion == "abrir") {
+    moverPuerta(true);
+    long seg = jsonNum(msg, "cierreAutoSeg");
+    cierreEn = seg > 0 ? millis() + seg * 1000UL : 0;
+  } else if (t.endsWith("/cmd/puerta") && accion == "cerrar") {
+    moverPuerta(false);
+    cierreEn = 0;
+  } else if (t.endsWith("/cmd/luces")) {
+    luces(accion == "encender");
+  } else {
+    ok = false;
+  }
+
+  // Confirmación a la API (permite medir la latencia de cada orden).
+  String ack = String("{\"id\":\"") + jsonStr(msg, "id") + "\",\"dispositivo\":\"" + DEVICE_ID +
+               "\",\"ok\":" + (ok ? "true" : "false") + "}";
+  mqtt.publish(tAck.c_str(), ack.c_str());
+  publicarEstado();
+  Serial.println("Orden: " + t + " -> " + accion);
+}
+
+void conectarMqtt() {
+  while (!mqtt.connected()) {
+    Serial.print("Conectando a MQTT... ");
+    // Last Will: si el ESP32 se desconecta, el broker publica online=0.
+    if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS, tOnline.c_str(), 1, true, "0")) {
+      Serial.println("ok");
+      mqtt.subscribe(tCmd.c_str(), 1);
+      mqtt.publish(tOnline.c_str(), "1", true);
+      publicarEstado();
+    } else {
+      Serial.printf("fallo (rc=%d), reintento en 3 s\n", mqtt.state());
+      delay(3000);
+    }
   }
 }
 
 void setup() {
   Serial.begin(115200);
-  Serial2.begin(9600);
+  tCmd    = String("cancha/") + CANCHA_ID + "/cmd/#";
+  tAck    = String("cancha/") + CANCHA_ID + "/ack";
+  tEstado = String("cancha/") + CANCHA_ID + "/estado/" + DEVICE_ID;
+  tOnline = String("cancha/") + CANCHA_ID + "/online/" + DEVICE_ID;
 
-  pinMode(PIN_RELE_ACCESO, OUTPUT);
-  pinMode(PIN_RELE_LUCES, OUTPUT);
-  pinMode(PIN_PIR_1, INPUT);
-  pinMode(PIN_PIR_2, INPUT);
-  digitalWrite(PIN_RELE_ACCESO, LOW);
-  digitalWrite(PIN_RELE_LUCES, LOW);
-
-  puertaServo.attach(PIN_SERVO_PUERTA);
-  puertaServo.write(0);
+  int reles[] = {PIN_RELE_K1, PIN_RELE_K2, PIN_RELE_LOCK, PIN_RELE_AUX};
+  for (int p : reles) { pinMode(p, OUTPUT); digitalWrite(p, RELE_OFF); }
+  pinMode(PIN_LED, OUTPUT);
+  puerta.attach(PIN_SERVO);
+  moverPuerta(false);
 
   WiFi.begin(WIFI_SSID, WIFI_PASS);
-  tlsClient.setInsecure();
-  mqtt.setServer(MQTT_BROKER, MQTT_PORT);
+  Serial.print("Conectando a WiFi");
+  while (WiFi.status() != WL_CONNECTED) { delay(500); Serial.print("."); }
+  Serial.println(" ok, IP: " + WiFi.localIP().toString());
+
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setCallback(onMessage);
   mqtt.setKeepAlive(30);
-  mqtt.setCallback(onMqttMessage);
 }
 
 void loop() {
-  if (WiFi.status() == WL_CONNECTED && !mqtt.connected()) {
-    if (mqtt.connect(DEVICE_ID)) {
-      mqtt.subscribe("cancha/ESP32-PILOTO-01/acceso/abrir");
-      mqtt.subscribe("cancha/ESP32-PILOTO-01/luces");
-    }
-  }
+  if (!mqtt.connected()) conectarMqtt();
   mqtt.loop();
 
-  if (Serial2.available()) {
-    String qrCode = Serial2.readStringUntil('\n');
-    qrCode.trim();
-    if (qrCode.length() > 0) {
-      if (mqtt.connected()) {
-        mqtt.publish("cancha/ESP32-PILOTO-01/qr/validar", qrCode.c_str(), false);
-      } else if (validarQrLocal(qrCode)) {
-        abrirAcceso();
-        controlarIluminacion(true);
-      }
-    }
-  }
-
-  static unsigned long lastPirSend = 0;
-  if (millis() - lastPirSend > 10000 && mqtt.connected()) {
-    lastPirSend = millis();
-    int p1 = digitalRead(PIN_PIR_1);
-    int p2 = digitalRead(PIN_PIR_2);
-    String telemetria = String("{\"pir1\":") + p1 + ",\"pir2\":" + p2 + "}";
-    mqtt.publish("cancha/ESP32-PILOTO-01/telemetria/pir", telemetria.c_str());
+  // Cierre automático sin bloquear el loop (no se usa delay()).
+  if (cierreEn && (long)(millis() - cierreEn) >= 0) {
+    moverPuerta(false);
+    cierreEn = 0;
+    publicarEstado();
   }
 }

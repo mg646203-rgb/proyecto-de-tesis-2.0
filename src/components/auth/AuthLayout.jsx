@@ -1,14 +1,18 @@
-import { useMemo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { formatClp, venuesApi } from '../../services/api';
 import styles from './AuthLayout.module.css';
 
+const PASOS = [
+  { titulo: '1 · Reserva en línea', detalle: 'Elige un horario libre y paga desde el celular.' },
+  { titulo: '2 · Recibe tu ticket QR', detalle: 'El QR es válido solo para tu horario.' },
+  { titulo: '3 · Muestra el QR en el acceso', detalle: 'La puerta se abre y las luces se encienden solas.' },
+  { titulo: '4 · Fin del turno', detalle: 'Al terminar tu horario la iluminación se apaga.' },
+];
+
 export function AuthLayout({ children, sideTitle, sideSubtitle }) {
-  const liveSnapshot = useMemo(() => venuesApi.getLiveChillanSnapshot(), []);
 
   return (
     <div className={styles.wrapper}>
-      <aside className={styles.hudPanel} aria-label="Disponibilidad en vivo en Chillán">
+      <aside className={styles.hudPanel} aria-label="Cómo funciona">
         <div className={styles.hudInner}>
           <div className={styles.brandRow}>
             <div className={styles.brandMark} aria-hidden="true">
@@ -21,7 +25,7 @@ export function AuthLayout({ children, sideTitle, sideSubtitle }) {
           <div className={styles.heroBlock}>
             <div className={styles.statusTag}>
               <span className={styles.liveDot} />
-              <span>CHILLÁN &amp; ÑUBLE · DISPONIBILIDAD EN VIVO</span>
+              <span>RECINTO PILOTO · CHILLÁN</span>
             </div>
             <h1 className={styles.heroTitle}>{sideTitle}</h1>
             <p className={styles.heroSubtitle}>{sideSubtitle}</p>
@@ -29,33 +33,23 @@ export function AuthLayout({ children, sideTitle, sideSubtitle }) {
 
           <div className={styles.boardCard}>
             <div className={styles.boardHeader}>
-              <span>TABLERO DE CANCHAS · HOY (VALLE)</span>
+              <span>CÓMO FUNCIONA</span>
               <span>08:00 – 23:00</span>
             </div>
 
             <ul className={styles.boardList}>
-              {liveSnapshot.map((row) => (
-                <li key={row.venueId} className={styles.boardRow}>
+              {PASOS.map((p) => (
+                <li key={p.titulo} className={styles.boardRow}>
                   <div className={styles.boardVenue}>
-                    <strong>{row.name}</strong>
-                    <span>
-                      {row.comuna} · {row.courtLabel}
-                    </span>
-                  </div>
-                  <div className={styles.boardMetrics}>
-                    <span className={styles.slotsChip}>
-                      {row.freeSlots} bloques libres
-                    </span>
-                    <span className={styles.monoMeta}>
-                      Próx. {row.nextSlot || '23:00'} · {formatClp(row.priceClp)}
-                    </span>
+                    <strong>{p.titulo}</strong>
+                    <span>{p.detalle}</span>
                   </div>
                 </li>
               ))}
             </ul>
 
             <div className={styles.boardFooter}>
-              <span>Chillán · Chillán Viejo · San Carlos · Coihueco</span>
+              <span>Cancha de baby fútbol · pasto sintético</span>
               <span className={styles.footerBadge}>
                 <span>Acceso QR en puerta</span>
                 <ArrowUpRight size={13} />

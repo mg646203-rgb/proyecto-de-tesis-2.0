@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { DEFAULT_DEMO_USER_NAME, ROLE_HOME_ROUTES, authApi } from '../services/api';
+import { ROLE_HOME_ROUTES, authApi } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -8,7 +8,7 @@ function resolveUserDisplay(user) {
   const trimmedName = typeof user.fullName === 'string' ? user.fullName.trim() : '';
   return {
     ...user,
-    fullName: trimmedName || (user.id === 'usr_nuble_001' ? DEFAULT_DEMO_USER_NAME : user.email),
+    fullName: trimmedName || user.email,
   };
 }
 
@@ -55,7 +55,7 @@ export function AuthProvider({ children }) {
 
   const resolvedUser = useMemo(() => resolveUserDisplay(session?.user ?? null), [session?.user]);
   const homeRoute = useMemo(
-    () => ROLE_HOME_ROUTES[resolvedUser?.role] || '/canchas',
+    () => ROLE_HOME_ROUTES[resolvedUser?.role] || '/login',
     [resolvedUser?.role]
   );
 
